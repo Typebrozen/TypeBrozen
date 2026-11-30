@@ -182,9 +182,7 @@ export default function EnglishKeyboard({ nextChar = "", needBackspace = false, 
                       <span style={{ fontSize: "calc(100cqw / 15 * 0.30)" }}>{key.l}</span>
                     </>
                   ) : isLetter ? (
-                    <span style={{ fontSize: "calc(100cqw / 15 * 0.32)" }}>
-                      {key.l.toUpperCase()}
-                    </span>
+                    <span style={{ fontSize: "calc(100cqw / 15 * 0.38)" }}>{key.l}</span>
                   ) : key.code === "Backspace" ? (
                     <span style={{ fontSize: "calc(100cqw / 15 * 0.34)" }}>{key.l}</span>
                   ) : (

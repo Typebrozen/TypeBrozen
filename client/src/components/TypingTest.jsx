@@ -4,7 +4,7 @@ import SoundControls from './SoundControls';
 import EnglishKeyboard from './EnglishKeyboard';
 import ResultScreen from './typing/ResultScreen';
 import useLeaderboard from './typing/useLeaderboard';
-import { Stat, ProgressBar } from './typing/Widgets';
+import { ProgressBar } from './typing/Widgets';
 import {
   MODES,
   TIME_OPTIONS,
@@ -76,8 +76,6 @@ export default function TypingTest({ theme, themeStyles: t }) {
     setSelectedPreset(preset.title);
     setCustomText(preset.text);
   };
-
-  const formattedTime = `${Math.floor(timeLeft / 60)}:${String(timeLeft % 60).padStart(2, '0')}`;
 
   // Next character to type (for the on-screen keyboard highlight)
   const currentWord = words[wordIndex] || '';
@@ -209,12 +207,6 @@ export default function TypingTest({ theme, themeStyles: t }) {
         {/* Typing Area */}
         {(mode !== 'custom' || customReady) && (
           <>
-            <div className="flex justify-center gap-12 py-2">
-              <Stat label="time" value={formattedTime} />
-              <Stat label="wpm" value={wpm} />
-              <Stat label="acc" value={accuracy} />
-            </div>
-
             <div className="relative">
               {/* Card: padding lives here, so the scroll box below shows exactly 2 lines */}
               <div
