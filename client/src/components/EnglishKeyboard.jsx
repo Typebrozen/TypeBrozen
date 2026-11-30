@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 
 // k(code, label, shiftLabel, widthInKeyUnits)
 const k = (code, l, s = null, w = 1) => ({ code, l, s, w });
@@ -85,45 +85,20 @@ const DEFAULT_COLORS = {
   key: "rgba(127,127,127,0.15)",
   keyText: "inherit",
   border: "rgba(127,127,127,0.35)",
-  pressed: "#f59e0b",
-  pressedText: "#000",
   next: "#3b82f6",
   nextText: "#fff",
 };
 
-export default function EnglishKeyboard({ nextChar = "", colors = {} }) {
+// Guide keyboard: it only shows WHAT TO TYPE NEXT (blue).
+// If a wrong letter was typed (needBackspace), only Backspace lights up.
+export default function EnglishKeyboard({ nextChar = "", needBackspace = false, colors = {} }) {
   const c = { ...DEFAULT_COLORS, ...colors };
-  const [pressed, setPressed] = useState(() => new Set());
   const charMap = useMemo(buildCharMap, []);
 
-  useEffect(() => {
-    const down = (e) =>
-      setPressed((prev) => {
-        const n = new Set(prev);
-        n.add(e.code);
-        return n;
-      });
-    const up = (e) =>
-      setPressed((prev) => {
-        const n = new Set(prev);
-        n.delete(e.code);
-        return n;
-      });
-    const clear = () => setPressed(new Set());
-
-    window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
-    window.addEventListener("blur", clear);
-    return () => {
-      window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
-      window.removeEventListener("blur", clear);
-    };
-  }, []);
-
-  const target = charMap[nextChar] || null;
+  const target = !needBackspace ? charMap[nextChar] || null : null;
 
   const isNext = (code) => {
+    if (needBackspace) return code === "Backspace";
     if (!target) return false;
     if (code === target.code) return true;
     if (target.shift && (code === "ShiftLeft" || code === "ShiftRight")) return true;
@@ -154,18 +129,12 @@ export default function EnglishKeyboard({ nextChar = "", colors = {} }) {
           }}
         >
           {KEYS.map((key) => {
-            const down = pressed.has(key.code);
-            const next = !down && isNext(key.code);
+            const next = isNext(key.code);
 
-            let background = `linear-gradient(180deg, rgba(255,255,255,0.07), rgba(0,0,0,0.10)), ${c.key}`;
-            let color = c.keyText;
-            if (down) {
-              background = c.pressed;
-              color = c.pressedText;
-            } else if (next) {
-              background = c.next;
-              color = c.nextText;
-            }
+            const background = next
+              ? c.next
+              : `linear-gradient(180deg, rgba(255,255,255,0.07), rgba(0,0,0,0.10)), ${c.key}`;
+            const color = next ? c.nextText : c.keyText;
 
             const isModifier = key.l.length > 1;
             const isLetter = !isModifier && !key.s && /^[a-z]$/.test(key.l);
@@ -196,11 +165,8 @@ export default function EnglishKeyboard({ nextChar = "", colors = {} }) {
                     color,
                     fontWeight: 700,
                     lineHeight: 1.15,
-                    boxShadow: down
-                      ? "0 0 0 rgba(0,0,0,0.35)"
-                      : "0 2px 0 rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.08)",
-                    transform: down ? "translateY(2px)" : "none",
-                    transition: "background 0.08s, transform 0.08s, box-shadow 0.08s",
+                    boxShadow: "0 2px 0 rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.08)",
+                    transition: "background 0.1s",
                     boxSizing: "border-box",
                     overflow: "hidden",
                     whiteSpace: "nowrap",
@@ -219,6 +185,8 @@ export default function EnglishKeyboard({ nextChar = "", colors = {} }) {
                     <span style={{ fontSize: "calc(100cqw / 15 * 0.32)" }}>
                       {key.l.toUpperCase()}
                     </span>
+                  ) : key.code === "Backspace" ? (
+                    <span style={{ fontSize: "calc(100cqw / 15 * 0.34)" }}>{key.l}</span>
                   ) : (
                     <span style={{ fontSize: "calc(100cqw / 15 * 0.30)" }}>{key.l}</span>
                   )}
