@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import useTypingTest from '../hooks/useTypingTest';
 import SoundControls from './SoundControls';
 import EnglishKeyboard from './EnglishKeyboard';
@@ -6,7 +7,6 @@ import ResultScreen from './typing/ResultScreen';
 import useLeaderboard from './typing/useLeaderboard';
 import { ProgressBar } from './typing/Widgets';
 import {
-  MODES,
   TIME_OPTIONS,
   KEYBOARD_COLORS,
   MODE_TRANSITION_STYLE,
@@ -23,6 +23,12 @@ export default function TypingTest({ theme, themeStyles: t }) {
   const [customReady, setCustomReady] = useState(false);
   const [selectedTime, setSelectedTime] = useState(60);
   const [selectedPreset, setSelectedPreset] = useState(null);
+
+  // Header (top-right corner, App.jsx): Custom button yahin se dikhta hai
+  const [headerSlot, setHeaderSlot] = useState(null);
+  useEffect(() => {
+    setHeaderSlot(document.getElementById('header-actions-slot'));
+  }, []);
 
   const customWords = customText.trim().split(/\s+/).filter(Boolean);
 
@@ -88,29 +94,59 @@ export default function TypingTest({ theme, themeStyles: t }) {
 
   const colors = t;
 
-  if (loading && mode !== 'custom') return <p className="opacity-50 text-center py-20">Loading words...</p>;
+  // ── Header button (top-right corner, next to the visitor counter and ⚙️) ──
+  // Dabane par Custom khulta hai, dobara dabane par wapas normal Time typing.
+  // createPortal = ye button App.jsx ke header me dikhta hai, par code yahin rehta hai.
+  const headerButtons = headerSlot
+    ? createPortal(
+        <button
+          onClick={() => handleModeChange(mode === 'custom' ? 'time' : 'custom')}
+          className={`btn-hover px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+            mode === 'custom' ? colors.activebtn : colors.btn
+          }`}
+        >
+          Custom
+        </button>,
+        headerSlot
+      )
+    : null;
+
+  if (loading && mode !== 'custom') {
+    return (
+      <>
+        {headerButtons}
+        <p className="opacity-50 text-center py-20">Loading words...</p>
+      </>
+    );
+  }
 
   if (error) return (
-    <div className="text-center py-20 space-y-4">
-      <p className="text-red-400">{error}</p>
-      <button onClick={loadWords} className="text-sm underline opacity-50 hover:opacity-100">Try again</button>
-    </div>
+    <>
+      {headerButtons}
+      <div className="text-center py-20 space-y-4">
+        <p className="text-red-400">{error}</p>
+        <button onClick={loadWords} className="text-sm underline opacity-50 hover:opacity-100">Try again</button>
+      </div>
+    </>
   );
 
   if (finished) {
     return (
-      <ResultScreen
-        theme={theme}
-        colors={colors}
-        lb={lb}
-        testData={{
-          words, wordIndex, wordStatuses, typedWords,
-          wpm, accuracy, consistencyScore, bestStreak, personalBest,
-          isNewRecord, keyErrors, wpmHistory, mode, selectedTime,
-        }}
-        onTryAgain={reset}
-        onNewTest={() => handleModeChange('time')}
-      />
+      <>
+        {headerButtons}
+        <ResultScreen
+          theme={theme}
+          colors={colors}
+          lb={lb}
+          testData={{
+            words, wordIndex, wordStatuses, typedWords,
+            wpm, accuracy, consistencyScore, bestStreak, personalBest,
+            isNewRecord, keyErrors, wpmHistory, mode, selectedTime,
+          }}
+          onTryAgain={reset}
+          onNewTest={() => handleModeChange('time')}
+        />
+      </>
     );
   }
 
@@ -118,18 +154,11 @@ export default function TypingTest({ theme, themeStyles: t }) {
     <div className="flex flex-col flex-1 max-w-5xl mx-auto w-full gap-6">
       <style>{MODE_TRANSITION_STYLE}</style>
 
+      {headerButtons}
+
       {/* Sound controls: mute, volume, keyboard sound picker */}
       <div className="flex justify-end relative z-30">
         <SoundControls themeStyles={colors} />
-      </div>
-
-      {/* Mode Buttons: pinned, never animated itself */}
-      <div className="flex justify-center gap-2 flex-wrap">
-        {MODES.map((m) => (
-          <button key={m} onClick={() => handleModeChange(m)} className={`px-4 py-1.5 rounded-lg text-sm capitalize transition-all ${mode === m ? colors.glassButtonActive : colors.glassButton} ${colors.textNormal}`}>
-            {m}
-          </button>
-        ))}
       </div>
 
       {/* Everything below gets a fresh key on every mode switch, so the
