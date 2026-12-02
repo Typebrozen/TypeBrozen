@@ -323,10 +323,9 @@ export default function App() {
       {/* Language Toggle — centered, only on typing page, sits right above the typing test's own controls */}
       {page === 'typing' && isDesktop && (
         // PC / laptop: ONE button. Double click switches Hindi <-> English.
-        <div className="flex flex-col items-center pb-2">
+        <div className="flex justify-center pb-2">
           <button
             onDoubleClick={switchLanguage}
-            title="Double click to switch language"
             className={`btn-hover select-none px-5 py-1.5 rounded-lg text-sm font-medium transition-colors ${t.activebtn}`}
             style={{ fontFamily: "'Noto Sans Devanagari', sans-serif" }}
           >
@@ -334,9 +333,6 @@ export default function App() {
               {language === 'hi' ? 'हिंदी' : 'English'}
             </span>
           </button>
-          <span className="text-[10px] opacity-50 mt-1 select-none">
-            {language === 'hi' ? 'English के लिए double click करें' : 'Double click for हिंदी'}
-          </span>
         </div>
       )}
 
