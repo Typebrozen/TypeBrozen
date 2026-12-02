@@ -265,6 +265,9 @@ export default function App() {
             </div>
           )}
 
+          {/* Slot for page-specific header buttons (Hindi typing puts Custom + Exam Mode here) */}
+          <div id="header-actions-slot" className="contents" />
+
           {/* Install Button */}
           {installPrompt && !isInstalled && (
             <button

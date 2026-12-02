@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import { createInitialState, appendChar, setTyped, backspace, commitWord, checkTimeout, computeStats } from "../engine/engine";
 import { toGraphemeSpans } from "../engine/graphemes";
 import { toKrutiSpans } from "../engine/krutiSpans";
@@ -145,6 +146,12 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [comboDisplay, setComboDisplay] = useState(0);
 
+  // Header (top-right corner, App.jsx) me Custom / Exam Mode buttons yahin se dikhte hain
+  const [headerSlot, setHeaderSlot] = useState(null);
+  useEffect(() => {
+    setHeaderSlot(document.getElementById("header-actions-slot"));
+  }, []);
+
   const [state, setState] = useState(() =>
     createInitialState(randomParagraph(HINDI_PARAGRAPHS), DEFAULT_MINUTES * 60 * 1000)
   );
@@ -228,12 +235,29 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
     reset(selectedTime, newMode);
   };
 
+  // Time <-> Custom badalna. Hamesha naya random paragraph banta hai
+  // (taaki Custom se wapas aane par purana custom text na dikhe).
   const handleModeToggle = (m) => {
     setTestMode(m);
     setCustomReady(false);
     setCustomText("");
     setCustomNotice(null);
-    reset(selectedTime, mode);
+    comboRef.current = 0;
+    setComboDisplay(0);
+    const source = mode === "krutidev" ? KRUTIDEV_PARAGRAPHS : HINDI_PARAGRAPHS;
+    const text = randomParagraph(source);
+    setState(createInitialState(mode === "gail" ? normGail(text) : text, selectedTime * 1000));
+    setNow(Date.now());
+  };
+
+  // Header ka "Custom" button: dabane par Custom khulta hai, dobara dabane par wapas normal Time typing
+  const handleCustomClick = () => {
+    if (showExam) {
+      setShowExam(false);
+      handleModeToggle("custom");
+      return;
+    }
+    handleModeToggle(testMode === "custom" ? "time" : "custom");
   };
 
   const handleStartCustom = () => {
@@ -402,12 +426,41 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
       ? "'Kruti Dev 010', sans-serif"
       : "'Noto Sans Devanagari', 'Mangal', 'Arial Unicode MS', sans-serif";
 
+  // ── Header buttons (top-right corner, next to the visitor counter and ⚙️) ──
+  // createPortal = ye buttons App.jsx ke header me dikhte hain, par code yahin rehta hai.
+  const headerButtons = headerSlot
+    ? createPortal(
+        <>
+          <button
+            onClick={handleCustomClick}
+            className={`btn-hover px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+              !showExam && testMode === "custom" ? t.activebtn : t.btn
+            }`}
+          >
+            Custom
+          </button>
+          <button
+            onClick={() => setShowExam((v) => !v)}
+            className={`btn-hover px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+              showExam ? t.activebtn : t.btn
+            }`}
+          >
+            Exam Mode
+          </button>
+        </>,
+        headerSlot
+      )
+    : null;
+
   if (showExam) {
     return (
-      <div className="mode-fade-in">
-        <style>{MODE_TRANSITION_STYLE}</style>
-        <ExamMode onExit={() => setShowExam(false)} theme={theme} themeStyles={t} />
-      </div>
+      <>
+        {headerButtons}
+        <div className="mode-fade-in">
+          <style>{MODE_TRANSITION_STYLE}</style>
+          <ExamMode onExit={() => setShowExam(false)} theme={theme} themeStyles={t} />
+        </div>
+      </>
     );
   }
 
@@ -415,75 +468,78 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
   if (state.finished) {
     const stats = computeStats(state, elapsedMs);
     return (
-      <div className="flex flex-col items-center gap-6 max-w-2xl mx-auto w-full py-8">
-        <div className="text-center">
-          <p className={`text-[clamp(3rem,10vw,6rem)] font-bold tabular-nums ${t.textNormal}`}>{stats.cpm}</p>
-          <p className={`text-xs uppercase tracking-widest mt-2 ${t.textMuted}`}>Characters Per Minute</p>
-        </div>
+      <>
+        {headerButtons}
+        <div className="flex flex-col items-center gap-6 max-w-2xl mx-auto w-full py-8">
+          <div className="text-center">
+            <p className={`text-[clamp(3rem,10vw,6rem)] font-bold tabular-nums ${t.textNormal}`}>{stats.cpm}</p>
+            <p className={`text-xs uppercase tracking-widest mt-2 ${t.textMuted}`}>Characters Per Minute</p>
+          </div>
 
-        <div className="flex gap-6 flex-wrap justify-center">
-          <div className={`text-center p-6 ${t.glassCard}`}>
-            <p className={`text-4xl font-bold ${t.textNormal}`}>{stats.wpm}</p>
-            <p className={`text-xs uppercase ${t.textMuted} mt-1`}>WPM</p>
+          <div className="flex gap-6 flex-wrap justify-center">
+            <div className={`text-center p-6 ${t.glassCard}`}>
+              <p className={`text-4xl font-bold ${t.textNormal}`}>{stats.wpm}</p>
+              <p className={`text-xs uppercase ${t.textMuted} mt-1`}>WPM</p>
+            </div>
+            <div className={`text-center p-6 ${t.glassCard}`}>
+              <p className={`text-4xl font-bold ${t.textNormal}`}>{stats.accuracy}%</p>
+              <p className={`text-xs uppercase ${t.textMuted} mt-1`}>Accuracy</p>
+            </div>
+            <div className={`text-center p-6 ${t.glassCard}`}>
+              <p className={`text-4xl font-bold ${t.correct}`}>{stats.correctWords}</p>
+              <p className={`text-xs uppercase ${t.textMuted} mt-1`}>Correct Words</p>
+            </div>
+            <div className={`text-center p-6 ${t.glassCard}`}>
+              <p className={`text-4xl font-bold ${t.incorrect}`}>{stats.incorrectWords}</p>
+              <p className={`text-xs uppercase ${t.textMuted} mt-1`}>Wrong Words</p>
+            </div>
           </div>
-          <div className={`text-center p-6 ${t.glassCard}`}>
-            <p className={`text-4xl font-bold ${t.textNormal}`}>{stats.accuracy}%</p>
-            <p className={`text-xs uppercase ${t.textMuted} mt-1`}>Accuracy</p>
-          </div>
-          <div className={`text-center p-6 ${t.glassCard}`}>
-            <p className={`text-4xl font-bold ${t.correct}`}>{stats.correctWords}</p>
-            <p className={`text-xs uppercase ${t.textMuted} mt-1`}>Correct Words</p>
-          </div>
-          <div className={`text-center p-6 ${t.glassCard}`}>
-            <p className={`text-4xl font-bold ${t.incorrect}`}>{stats.incorrectWords}</p>
-            <p className={`text-xs uppercase ${t.textMuted} mt-1`}>Wrong Words</p>
-          </div>
-        </div>
 
-        <div className={`w-full max-w-2xl p-4 ${t.glassCard}`}>
-          <p className={`text-xs text-center ${t.textMuted} mb-3 uppercase tracking-wider`}>
-            असली परीक्षा जैसा स्कोर
-          </p>
+          <div className={`w-full max-w-2xl p-4 ${t.glassCard}`}>
+            <p className={`text-xs text-center ${t.textMuted} mb-3 uppercase tracking-wider`}>
+              असली परीक्षा जैसा स्कोर
+            </p>
+            <div className="flex gap-4 flex-wrap justify-center">
+              <div className="text-center min-w-[100px]">
+                <p className={`text-2xl font-bold ${t.textNormal}`}>{stats.grossWpm}</p>
+                <p className={`text-[10px] ${t.textMuted} mt-0.5`}>Gross WPM</p>
+              </div>
+              <div className="text-center min-w-[100px]">
+                <p className="text-2xl font-bold text-blue-500">{stats.netWpmSSC}</p>
+                <p className={`text-[10px] ${t.textMuted} mt-0.5`}>Net WPM (SSC/CPCT)</p>
+              </div>
+              <div className="text-center min-w-[100px]">
+                <p className="text-2xl font-bold text-purple-500">{stats.netWpmRSMSSB}</p>
+                <p className={`text-[10px] ${t.textMuted} mt-0.5`}>Net WPM (RSMSSB)</p>
+              </div>
+            </div>
+          </div>
+
+          <div className={`w-full p-4 text-center ${t.glassCard}`}>
+            <p className={t.textNormal} style={{ fontFamily: "'Noto Sans Devanagari', sans-serif" }}>
+              {encouragement(stats.cpm)}
+            </p>
+            <p className={`text-xs mt-1 ${t.textMuted}`}>CPCT/SSC target: 150+ CPM with 90%+ accuracy</p>
+          </div>
+
           <div className="flex gap-4 flex-wrap justify-center">
-            <div className="text-center min-w-[100px]">
-              <p className={`text-2xl font-bold ${t.textNormal}`}>{stats.grossWpm}</p>
-              <p className={`text-[10px] ${t.textMuted} mt-0.5`}>Gross WPM</p>
-            </div>
-            <div className="text-center min-w-[100px]">
-              <p className="text-2xl font-bold text-blue-500">{stats.netWpmSSC}</p>
-              <p className={`text-[10px] ${t.textMuted} mt-0.5`}>Net WPM (SSC/CPCT)</p>
-            </div>
-            <div className="text-center min-w-[100px]">
-              <p className="text-2xl font-bold text-purple-500">{stats.netWpmRSMSSB}</p>
-              <p className={`text-[10px] ${t.textMuted} mt-0.5`}>Net WPM (RSMSSB)</p>
-            </div>
+            <button
+              onClick={() => reset()}
+              className={`px-8 py-3 rounded-xl font-bold transition-all hover:scale-105 ${t.primaryButton}`}
+              style={{ fontFamily: "'Noto Sans Devanagari', sans-serif" }}
+            >
+              फिर से कोशिश करें
+            </button>
+            <button
+              onClick={() => handleDownloadPdf(stats)}
+              disabled={downloadingPdf}
+              className={`px-8 py-3 rounded-xl font-bold text-sm transition-all disabled:opacity-50 ${t.glassButton} ${t.textNormal}`}
+            >
+              {downloadingPdf ? "तैयार हो रहा है..." : "📄 रिजल्ट डाउनलोड करें"}
+            </button>
           </div>
         </div>
-
-        <div className={`w-full p-4 text-center ${t.glassCard}`}>
-          <p className={t.textNormal} style={{ fontFamily: "'Noto Sans Devanagari', sans-serif" }}>
-            {encouragement(stats.cpm)}
-          </p>
-          <p className={`text-xs mt-1 ${t.textMuted}`}>CPCT/SSC target: 150+ CPM with 90%+ accuracy</p>
-        </div>
-
-        <div className="flex gap-4 flex-wrap justify-center">
-          <button
-            onClick={() => reset()}
-            className={`px-8 py-3 rounded-xl font-bold transition-all hover:scale-105 ${t.primaryButton}`}
-            style={{ fontFamily: "'Noto Sans Devanagari', sans-serif" }}
-          >
-            फिर से कोशिश करें
-          </button>
-          <button
-            onClick={() => handleDownloadPdf(stats)}
-            disabled={downloadingPdf}
-            className={`px-8 py-3 rounded-xl font-bold text-sm transition-all disabled:opacity-50 ${t.glassButton} ${t.textNormal}`}
-          >
-            {downloadingPdf ? "तैयार हो रहा है..." : "📄 रिजल्ट डाउनलोड करें"}
-          </button>
-        </div>
-      </div>
+      </>
     );
   }
 
@@ -514,6 +570,8 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
     >
       <style>{MODE_TRANSITION_STYLE}</style>
 
+      {headerButtons}
+
       <input
         ref={hiddenInputRef}
         tabIndex={-1}
@@ -522,7 +580,8 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
       />
 
       {/* ── PINNED TOP SECTION ──
-          Layout selector + Time/Custom/Exam tabs. Stays in place across mode switches. */}
+          Keyboard layout selector. Stays in place across mode switches.
+          (Custom / Exam Mode buttons ab top-right header me hain.) */}
       <div className="flex flex-col gap-6">
         <div className="flex justify-center gap-2 flex-wrap">
           <button
@@ -561,31 +620,6 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
             GAIL में छोटी इ की मात्रा (ि) व्यंजन के <strong>बाद</strong> टाइप होती है, और रेफ (Shift+Z) अगले व्यंजन से <strong>पहले</strong>
           </p>
         )}
-
-        <div className="flex justify-center gap-2">
-          <button
-            onClick={() => handleModeToggle("time")}
-            className={`px-4 py-1.5 rounded-lg text-sm transition-all ${
-              testMode === "time" ? `${t.glassButtonActive} ${t.textNormal}` : `${t.glassButton} ${t.textMuted}`
-            }`}
-          >
-            Time
-          </button>
-          <button
-            onClick={() => handleModeToggle("custom")}
-            className={`px-4 py-1.5 rounded-lg text-sm transition-all ${
-              testMode === "custom" ? `${t.glassButtonActive} ${t.textNormal}` : `${t.glassButton} ${t.textMuted}`
-            }`}
-          >
-            Custom
-          </button>
-          <button
-            onClick={() => setShowExam(true)}
-            className={`px-4 py-1.5 rounded-lg text-sm transition-all ${t.glassButton} ${t.textMuted} hover:opacity-80`}
-          >
-            Exam
-          </button>
-        </div>
       </div>
 
       {/* ── VARIABLE-HEIGHT SECTION BELOW ──
