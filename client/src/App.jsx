@@ -9,10 +9,18 @@ import ExamHall from './exam/ExamHall';
 import useMultiplayer from './hooks/useMultiplayer.jsx';
 import { THEMES } from './theme';
 
+// PC / laptop = big screen + real mouse. Phones and tablets are NOT counted.
+const DESKTOP_QUERY = '(min-width: 1024px) and (hover: hover) and (pointer: fine)';
+
 export default function App() {
   const [theme, setTheme] = useState('dark');
   const [page, setPage] = useState('typing');
-  const [language, setLanguage] = useState('en');
+  // Hindi opens first, every time the site is visited
+  const [language, setLanguage] = useState('hi');
+  const [slideDir, setSlideDir] = useState('');
+  const [isDesktop, setIsDesktop] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia(DESKTOP_QUERY).matches
+  );
   const [installPrompt, setInstallPrompt] = useState(null);
   const [isInstalled, setIsInstalled] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -29,6 +37,25 @@ export default function App() {
   useEffect(() => {
     if (autoRoomCode) setPage('multiplayer');
   }, [autoRoomCode]);
+
+  // Detect PC/laptop vs phone/tablet (and update if the window changes)
+  useEffect(() => {
+    const mq = window.matchMedia(DESKTOP_QUERY);
+    const onChange = (e) => setIsDesktop(e.matches);
+    setIsDesktop(mq.matches);
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+    else mq.addListener(onChange);
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener('change', onChange);
+      else mq.removeListener(onChange);
+    };
+  }, []);
+
+  // Single-button language switch (PC/laptop): Hindi <-> English with slide animation
+  const switchLanguage = () => {
+    setSlideDir(language === 'hi' ? 'right' : 'left');
+    setLanguage((l) => (l === 'hi' ? 'en' : 'hi'));
+  };
 
   // Visitor counter: count a new browser once, then keep the total fresh
   useEffect(() => {
@@ -118,6 +145,9 @@ export default function App() {
         ? 'Exam Hall'
         : 'Multiplayer Race';
 
+  // Slide animation class (PC/laptop only; stays empty on first load)
+  const slideClass = isDesktop && slideDir ? `lang-slide-${slideDir}` : '';
+
   return (
     <div className={`min-h-screen font-mono flex flex-col ${t.bg} ${t.text}`}>
 
@@ -191,6 +221,26 @@ export default function App() {
         }
         .settings-spin:hover {
           transform: rotate(45deg) scale(1.1);
+        }
+
+        /* Language switch (PC/laptop): light slide + fade, only transform/opacity */
+        @keyframes langSlideRight {
+          from { transform: translateX(36px); opacity: 0; }
+          to   { transform: translateX(0);    opacity: 1; }
+        }
+        @keyframes langSlideLeft {
+          from { transform: translateX(-36px); opacity: 0; }
+          to   { transform: translateX(0);     opacity: 1; }
+        }
+        @keyframes langLabelPop {
+          from { transform: scale(0.85); opacity: 0; }
+          to   { transform: scale(1);    opacity: 1; }
+        }
+        .lang-slide-right { animation: langSlideRight 0.32s ease-out both; }
+        .lang-slide-left  { animation: langSlideLeft 0.32s ease-out both; }
+        .lang-label-pop   { display: inline-block; animation: langLabelPop 0.25s ease-out both; }
+        @media (prefers-reduced-motion: reduce) {
+          .lang-slide-right, .lang-slide-left, .lang-label-pop { animation: none; }
         }
       `}</style>
 
@@ -271,7 +321,27 @@ export default function App() {
       </header>
 
       {/* Language Toggle — centered, only on typing page, sits right above the typing test's own controls */}
-      {page === 'typing' && (
+      {page === 'typing' && isDesktop && (
+        // PC / laptop: ONE button. Double click switches Hindi <-> English.
+        <div className="flex flex-col items-center pb-2">
+          <button
+            onDoubleClick={switchLanguage}
+            title="Double click to switch language"
+            className={`btn-hover select-none px-5 py-1.5 rounded-lg text-sm font-medium transition-colors ${t.activebtn}`}
+            style={{ fontFamily: "'Noto Sans Devanagari', sans-serif" }}
+          >
+            <span key={language} className="lang-label-pop">
+              {language === 'hi' ? 'हिंदी' : 'English'}
+            </span>
+          </button>
+          <span className="text-[10px] opacity-50 mt-1 select-none">
+            {language === 'hi' ? 'English के लिए double click करें' : 'Double click for हिंदी'}
+          </span>
+        </div>
+      )}
+
+      {page === 'typing' && !isDesktop && (
+        // Phone / tablet: same two buttons as before
         <div className="flex justify-center gap-1 pb-2">
           <button
             onClick={() => setLanguage('en')}
@@ -304,15 +374,18 @@ export default function App() {
       >
         <div aria-hidden="true" />
 
-        <div className="flex flex-col px-4 pb-6 min-w-0">
+        <div className="flex flex-col px-4 pb-6 min-w-0" style={{ overflowX: 'clip' }}>
 
-        {/* Typing Pages */}
-        {page === 'typing' && language === 'en' && (
-          <TypingTest theme={theme} themeStyles={t} />
-        )}
-
-        {page === 'typing' && language === 'hi' && (
-          <HindiTypingTest theme={theme} themeStyles={t} />
+        {/* Typing Pages (wrapped so the slide animation plays on every language switch) */}
+        {page === 'typing' && (
+          <div key={language} className={slideClass}>
+            {language === 'en' && (
+              <TypingTest theme={theme} themeStyles={t} />
+            )}
+            {language === 'hi' && (
+              <HindiTypingTest theme={theme} themeStyles={t} />
+            )}
+          </div>
         )}
 
         {/* Exam Hall */}
