@@ -89,11 +89,64 @@ const DEFAULT_COLORS = {
   nextText: "#fff",
 };
 
+// True when the given hex color is light (so the page theme is dark)
+const isLightHex = (hex) => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+  if (!m) return false;
+  const n = parseInt(m[1], 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6;
+};
+
+// Dark look: darker keys, thick bottom edge and soft drop shadow (real keyboard feel)
+const DARK_LOOK = {
+  panel: "linear-gradient(180deg, #0b0b0e 0%, #050507 100%)",
+  panelBorder: "rgba(255,255,255,0.07)",
+  panelShadow: "0 16px 34px rgba(0,0,0,0.75), 0 4px 10px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.06)",
+  key: "linear-gradient(180deg, #2b2c31 0%, #1c1d21 55%, #141518 100%)",
+  mod: "linear-gradient(180deg, #202126 0%, #15161a 60%, #101113 100%)",
+  keyBorder: "rgba(255,255,255,0.08)",
+  text: "#e4e4e9",
+  modText: "#8d8d97",
+  sub: "#c9a24d",
+  subOpacity: 0.95,
+  shadow:
+    "0 4px 0 #040405, 0 8px 12px rgba(0,0,0,0.75), inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -2px 4px rgba(0,0,0,0.5)",
+  next: "linear-gradient(180deg, #5b9bff 0%, #2f6fe8 100%)",
+  nextBorder: "#8dbaff",
+  nextText: "#ffffff",
+  nextShadow:
+    "0 4px 0 #1b3f91, 0 8px 12px rgba(0,0,0,0.6), 0 0 18px rgba(59,130,246,0.75), inset 0 1px 0 rgba(255,255,255,0.35)",
+};
+
+// Light / sepia look (built from the theme colors passed in)
+const makeSoftLook = (c) => ({
+  panel: c.bg,
+  panelBorder: c.border,
+  panelShadow: "0 8px 20px rgba(0,0,0,0.15)",
+  key: `linear-gradient(180deg, rgba(255,255,255,0.07), rgba(0,0,0,0.10)), ${c.key}`,
+  mod: `linear-gradient(180deg, rgba(255,255,255,0.07), rgba(0,0,0,0.10)), ${c.key}`,
+  keyBorder: c.border,
+  text: c.keyText,
+  modText: c.keyText,
+  sub: c.keyText,
+  subOpacity: 0.6,
+  shadow: "0 3px 0 rgba(0,0,0,0.35), 0 5px 8px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.08)",
+  next: c.next,
+  nextBorder: c.border,
+  nextText: c.nextText,
+  nextShadow: "0 3px 0 rgba(0,0,0,0.35), 0 5px 8px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.08)",
+});
+
 // Guide keyboard: it only shows WHAT TO TYPE NEXT (blue).
 // If a wrong letter was typed (needBackspace), only Backspace lights up.
 export default function EnglishKeyboard({ nextChar = "", needBackspace = false, colors = {} }) {
   const c = { ...DEFAULT_COLORS, ...colors };
   const charMap = useMemo(buildCharMap, []);
+
+  const p = isLightHex(c.keyText) ? DARK_LOOK : makeSoftLook(c);
 
   const target = !needBackspace ? charMap[nextChar] || null : null;
 
@@ -112,9 +165,10 @@ export default function EnglishKeyboard({ nextChar = "", needBackspace = false, 
         maxWidth: 820,
         margin: "0 auto",
         padding: 14,
-        borderRadius: 16,
-        background: c.bg,
-        border: `1px solid ${c.border}`,
+        borderRadius: 18,
+        background: p.panel,
+        border: `1px solid ${p.panelBorder}`,
+        boxShadow: p.panelShadow,
         userSelect: "none",
         boxSizing: "border-box",
       }}
@@ -131,14 +185,15 @@ export default function EnglishKeyboard({ nextChar = "", needBackspace = false, 
           {KEYS.map((key) => {
             const next = isNext(key.code);
 
-            const background = next
-              ? c.next
-              : `linear-gradient(180deg, rgba(255,255,255,0.07), rgba(0,0,0,0.10)), ${c.key}`;
-            const color = next ? c.nextText : c.keyText;
-
             const isModifier = key.l.length > 1;
             const isLetter = !isModifier && !key.s && /^[a-z]$/.test(key.l);
             const hasBump = key.code === "KeyF" || key.code === "KeyJ";
+            const modStyle = isModifier || key.code === "Backspace" || key.code === "Space";
+
+            const background = next ? p.next : modStyle ? p.mod : p.key;
+            const color = next ? p.nextText : modStyle ? p.modText : p.text;
+            const borderColor = next ? p.nextBorder : p.keyBorder;
+            const boxShadow = next ? p.nextShadow : p.shadow;
 
             return (
               <div
@@ -146,7 +201,7 @@ export default function EnglishKeyboard({ nextChar = "", needBackspace = false, 
                 style={{
                   gridColumn: `${Math.round(key.x * 4) + 1} / span ${Math.round(key.w * 4)}`,
                   gridRow: key.row,
-                  padding: 3,
+                  padding: "2px 3px 6px",
                   minWidth: 0,
                 }}
               >
@@ -160,13 +215,13 @@ export default function EnglishKeyboard({ nextChar = "", needBackspace = false, 
                     alignItems: "center",
                     justifyContent: "center",
                     borderRadius: 8,
-                    border: `1px solid ${c.border}`,
+                    border: `1px solid ${borderColor}`,
                     background,
                     color,
                     fontWeight: 700,
                     lineHeight: 1.15,
-                    boxShadow: "0 2px 0 rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.08)",
-                    transition: "background 0.1s",
+                    boxShadow,
+                    transition: "background 0.1s, box-shadow 0.1s",
                     boxSizing: "border-box",
                     overflow: "hidden",
                     whiteSpace: "nowrap",
@@ -176,7 +231,13 @@ export default function EnglishKeyboard({ nextChar = "", needBackspace = false, 
                     <span style={{ fontSize: "calc(100cqw / 15 * 0.19)" }}>{key.l}</span>
                   ) : key.s ? (
                     <>
-                      <span style={{ fontSize: "calc(100cqw / 15 * 0.22)", opacity: 0.6 }}>
+                      <span
+                        style={{
+                          fontSize: "calc(100cqw / 15 * 0.22)",
+                          color: next ? p.nextText : p.sub,
+                          opacity: next ? 0.85 : p.subOpacity,
+                        }}
+                      >
                         {key.s}
                       </span>
                       <span style={{ fontSize: "calc(100cqw / 15 * 0.30)" }}>{key.l}</span>
