@@ -126,6 +126,7 @@ export default function SettingsPanel({
   onThemeChange,
   page,
   onRaceToggle,
+  onExamToggle,
   onFeedback,
 }) {
   const [s, setS] = useState(getSoundSettings);
@@ -162,6 +163,7 @@ export default function SettingsPanel({
     : `${volumePct}%${activeProfileLabel ? ` · ${activeProfileLabel}` : ''}`;
   const themeSummary = theme.charAt(0).toUpperCase() + theme.slice(1);
   const gameSummary = page === 'multiplayer' ? 'Race Mode is on' : 'Race with friends';
+  const examSummary = page === 'exam' ? 'Exam Hall is open' : 'Practice like a real exam';
 
   return (
     <div className="flex flex-col gap-2" onMouseDown={keepFocus}>
@@ -269,6 +271,26 @@ export default function SettingsPanel({
           }`}
         >
           {page === 'multiplayer' ? '⌨️ Back to Typing' : '🏁 Race Mode'}
+        </button>
+      </AccordionSection>
+
+      {/* 📝 EXAM HALL */}
+      <AccordionSection
+        id="exam"
+        icon="📝"
+        title="Exam Hall"
+        summary={examSummary}
+        openId={openId}
+        setOpenId={setOpenId}
+      >
+        <button
+          type="button"
+          onClick={onExamToggle}
+          className={`btn-hover px-3 py-2 rounded-lg text-xs text-left transition-colors ${
+            page === 'exam' ? t.activebtn : t.btn
+          }`}
+        >
+          {page === 'exam' ? '⌨️ Back to Typing' : '📝 Open Exam Hall'}
         </button>
       </AccordionSection>
 

@@ -265,14 +265,6 @@ export default function App() {
             </div>
           )}
 
-          {/* Exam Hall Button */}
-          <button
-            onClick={() => setPage(page === 'exam' ? 'typing' : 'exam')}
-            className={`btn-hover px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${page === 'exam' ? t.activebtn : t.btn}`}
-          >
-            {page === 'exam' ? '⌨️ Typing' : '📝 Exam Hall'}
-          </button>
-
           {/* Install Button */}
           {installPrompt && !isInstalled && (
             <button
@@ -307,6 +299,10 @@ export default function App() {
                   page={page}
                   onRaceToggle={() => {
                     setPage(page === 'multiplayer' ? 'typing' : 'multiplayer');
+                    setSettingsOpen(false);
+                  }}
+                  onExamToggle={() => {
+                    setPage(page === 'exam' ? 'typing' : 'exam');
                     setSettingsOpen(false);
                   }}
                   onFeedback={() => {
