@@ -31,6 +31,9 @@ const LAYOUT_LABELS = {
   krutidev: "Krutidev 010",
 };
 
+// Pehli screen (exam list) ka navigation entry
+const ROOT_ENTRY = { examKey: null, layout: null, chapterIndex: null };
+
 // Sirf "krutidev" raw Kruti-Dev keys use karta hai (target text uni2kru se
 // convert hota hai contentResolver mein). "inscript" aur "gail" dono seedha
 // Unicode type karte hain — GAIL ka apna engine hai (layouts/gail-engine).
@@ -72,10 +75,16 @@ function buildLoopedParagraph(chapterText, durationSeconds) {
 
 export default function ExamMode({ onExit, theme, themeStyles: t }) {
   const [examKey, setExamKey] = useState(null);
-  const [layout, setLayout] = useState(null); 
+  const [layout, setLayout] = useState(null);
   const [chapterIndex, setChapterIndex] = useState(null);
   const [state, setState] = useState(null);
   const [now, setNow] = useState(() => Date.now());
+
+  // ── Navigation history (browser jaisa Back / Forward) ──
+  // Har naya step (exam -> layout -> chapter) yahan add hota hai.
+  // history[pos] = abhi jo screen khuli hai.
+  const [history, setHistory] = useState([ROOT_ENTRY]);
+  const [pos, setPos] = useState(0);
 
   const config = examKey ? EXAM_CONFIGS[examKey] : null;
   const needsLayoutChoice = config && config.layouts.length > 1;
@@ -127,23 +136,75 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
     }
   }
 
+  // Ek navigation entry ko screen par lagata hai (exam / layout / chapter set karta hai)
+  const applyNav = (entry) => {
+    let nextState = null;
+    let nextIdx = null;
+
+    if (entry.examKey && entry.chapterIndex !== null) {
+      const cfg = EXAM_CONFIGS[entry.examKey];
+      const lay = entry.layout ?? (cfg.layouts.length === 1 ? cfg.layouts[0] : null);
+      const chs = lay ? resolveChapters(cfg.contentCategories, lay) : [];
+      const chapter = chs[entry.chapterIndex];
+      if (chapter) {
+        nextIdx = entry.chapterIndex;
+        nextState = createInitialState(
+          buildLoopedParagraph(prepareChapterText(chapter.text, lay), cfg.durationSeconds),
+          cfg.durationSeconds * 1000
+        );
+      }
+    }
+
+    setExamKey(entry.examKey);
+    setLayout(entry.layout);
+    setChapterIndex(nextIdx);
+    setState(nextState);
+    if (nextState) setNow(Date.now());
+  };
+
+  // Naya step aage badhna (history me add hota hai, aage ki purani history hat jati hai)
+  const pushNav = (entry) => {
+    setHistory((h) => [...h.slice(0, pos + 1), entry]);
+    setPos(pos + 1);
+    applyNav(entry);
+  };
+
+  const canForward = pos < history.length - 1;
+
+  // ← Back: ek step peeche. Pehli screen par ho to Exam Mode se bahar nikal jata hai.
+  const goBack = () => {
+    if (pos === 0) {
+      if (onExit) onExit();
+      return;
+    }
+    setPos(pos - 1);
+    applyNav(history[pos - 1]);
+  };
+
+  // Forward →: jahan se peeche aaye the wahan wapas
+  const goForward = () => {
+    if (!canForward) return;
+    setPos(pos + 1);
+    applyNav(history[pos + 1]);
+  };
+
+  // Breadcrumb par click: seedha us level par jao
+  const jumpTo = (i) => {
+    if (i === pos) return;
+    setPos(i);
+    applyNav(history[i]);
+  };
+
   const selectExam = (key) => {
-    setExamKey(key);
-    setLayout(null);
-    setChapterIndex(null);
+    pushNav({ examKey: key, layout: null, chapterIndex: null });
   };
 
   const selectLayout = (l) => {
-    setLayout(l);
-    setChapterIndex(null);
+    pushNav({ examKey, layout: l, chapterIndex: null });
   };
 
   const startChapter = (idx) => {
-    const cfg = EXAM_CONFIGS[examKey];
-    const chapter = chapters[idx];
-    setChapterIndex(idx);
-    setState(createInitialState(buildLoopedParagraph(prepareChapterText(chapter.text, activeLayout), cfg.durationSeconds), cfg.durationSeconds * 1000));
-    setNow(Date.now());
+    pushNav({ examKey, layout, chapterIndex: idx });
   };
 
   const restartChapter = useCallback(() => {
@@ -153,24 +214,6 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
     setState(createInitialState(buildLoopedParagraph(prepareChapterText(chapter.text, activeLayout), cfg.durationSeconds), cfg.durationSeconds * 1000));
     setNow(Date.now());
   }, [examKey, chapterIndex, chapters, activeLayout]);
-
-  const backToChapterList = () => {
-    setChapterIndex(null);
-    setState(null);
-  };
-
-  const backToLayoutChoice = () => {
-    setLayout(null);
-    setChapterIndex(null);
-    setState(null);
-  };
-
-  const exitExam = () => {
-    setExamKey(null);
-    setLayout(null);
-    setChapterIndex(null);
-    setState(null);
-  };
 
   // Keyboard input
   useEffect(() => {
@@ -198,7 +241,7 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
       }
 
       if (e.code === "Backspace") {
-        if (config.backspaceMode === "none") return; 
+        if (config.backspaceMode === "none") return;
         if (state.typed.length > 0) {
           setState((prev) => backspace(prev));
           return;
@@ -264,10 +307,66 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
     ? "'Kruti Dev 010', sans-serif"
     : "'Noto Sans Devanagari', 'Mangal', 'Arial Unicode MS', sans-serif";
 
+  // ── Back / Forward bar (har screen ke upar) ──
+  // history ka har entry ek breadcrumb banta hai: Exam Mode › SSC › Mangal › Chapter
+  const crumbs = history.slice(0, pos + 1).map((entry, i) => {
+    if (i === 0) return { label: "Exam Mode" };
+    if (entry.chapterIndex !== null) {
+      return { label: activeChapter?.title ?? `Chapter ${entry.chapterIndex + 1}`, isChapter: true };
+    }
+    if (entry.layout) return { label: LAYOUT_LABELS[entry.layout] };
+    return { label: EXAM_CONFIGS[entry.examKey]?.label ?? "" };
+  });
+
+  const navBar = (
+    <div className="flex items-center gap-2 w-full mb-2">
+      <button
+        onClick={goBack}
+        className={`btn-hover shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${t.btn}`}
+        title={pos === 0 ? "Exam Mode se bahar" : "Peeche jao"}
+      >
+        {pos === 0 ? "← Exit" : "← Back"}
+      </button>
+
+      <div className={`flex-1 min-w-0 flex flex-wrap items-center justify-center gap-x-1 gap-y-0.5 text-xs ${t.textMuted}`}>
+        {crumbs.map((c, i) => (
+          <span key={i} className="flex items-center gap-1 min-w-0">
+            {i > 0 && <span className="opacity-50">›</span>}
+            {i === pos ? (
+              <span
+                className={`${t.textNormal} font-medium truncate`}
+                style={c.isChapter ? { fontFamily } : undefined}
+              >
+                {c.label}
+              </span>
+            ) : (
+              <button
+                onClick={() => jumpTo(i)}
+                className="underline opacity-80 hover:opacity-100 truncate"
+              >
+                {c.label}
+              </button>
+            )}
+          </span>
+        ))}
+      </div>
+
+      <button
+        onClick={goForward}
+        disabled={!canForward}
+        className={`btn-hover shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${t.btn}`}
+        title="Aage jao"
+      >
+        Forward →
+      </button>
+    </div>
+  );
+
   // ── SCREEN 1: Exam picker ──
   if (!config) {
     return (
       <div className="flex flex-col gap-3 max-w-2xl mx-auto w-full py-8">
+        {navBar}
         <p className={`text-sm text-center ${t.textMuted} mb-2`}>
           Apna exam chuno — duration, backspace rule aur layout automatically set ho jayenge
         </p>
@@ -283,11 +382,6 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
             </span>
           </button>
         ))}
-        {onExit && (
-          <button onClick={onExit} className={`mx-auto mt-2 text-sm ${t.textMuted} underline`}>
-            ← वापस जाएं
-          </button>
-        )}
       </div>
     );
   }
@@ -296,6 +390,7 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
   if (needsLayoutChoice && !activeLayout) {
     return (
       <div className="flex flex-col gap-3 max-w-2xl mx-auto w-full py-8">
+        {navBar}
         <p className={`text-sm text-center ${t.textMuted} mb-2`}>
           {config.label} — apna keyboard layout chuno
         </p>
@@ -308,9 +403,6 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
             <span className="font-medium">{LAYOUT_LABELS[l]}</span>
           </button>
         ))}
-        <button onClick={exitExam} className={`mx-auto mt-2 text-sm ${t.textMuted} underline`}>
-          ← दूसरा Exam चुनें
-        </button>
       </div>
     );
   }
@@ -319,6 +411,7 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
   if (chapterIndex === null) {
     return (
       <div className="flex flex-col gap-3 max-w-2xl mx-auto w-full py-8">
+        {navBar}
         <p className={`text-sm text-center ${t.textMuted} mb-2`}>
           {config.label} ({LAYOUT_LABELS[activeLayout]}) — ek chapter चुनो
         </p>
@@ -340,9 +433,6 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
             </button>
           );
         })}
-        <button onClick={needsLayoutChoice ? backToLayoutChoice : exitExam} className={`mx-auto mt-2 text-sm ${t.textMuted} underline`}>
-          ← वापस जाएं
-        </button>
       </div>
     );
   }
@@ -362,6 +452,7 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
 
     return (
       <div className="flex flex-col items-center gap-6 max-w-2xl mx-auto w-full py-8">
+        {navBar}
         <p className={`text-sm uppercase tracking-widest ${t.textMuted}`}>
           {config.fullName} · {LAYOUT_LABELS[activeLayout]}
         </p>
@@ -394,7 +485,7 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
             फिर से कोशिश करें
           </button>
           <button
-            onClick={backToChapterList}
+            onClick={goBack}
             className={`px-8 py-3 rounded-xl text-sm transition-all ${t.glassButton} ${t.textMuted}`}
           >
             दूसरा Chapter चुनें
@@ -428,6 +519,8 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
         style={{ top: 0, left: 0, width: 1, height: 1 }}
       />
 
+      {navBar}
+
       <p className={`text-center text-xs ${t.textMuted} uppercase tracking-wider`}>
         {config.fullName} · {LAYOUT_LABELS[activeLayout]} — Backspace:{" "}
         {config.backspaceMode === "full" && "पूरी तरह Allowed"}
@@ -435,7 +528,7 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
         {config.backspaceMode === "currentWordOnly" && "सिर्फ मौजूदा शब्द तक"}
         {config.backspaceMode === "currentPlusOneWord" && "मौजूदा + 1 पिछला शब्द"}
       </p>
-      <button onClick={backToChapterList} className={`mx-auto text-xs ${t.textMuted} underline`}>
+      <button onClick={goBack} className={`mx-auto text-xs ${t.textMuted} underline`}>
         Chapter बदलें
       </button>
 
