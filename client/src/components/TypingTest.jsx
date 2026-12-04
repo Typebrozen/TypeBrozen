@@ -312,33 +312,52 @@ export default function TypingTest({ theme, themeStyles: t }) {
                     className={`text-3xl select-none tracking-wide font-mono ${colors.textNormal}`}
                     style={{ lineHeight: `${LINE_H}px` }}
                   >
-                    {words.map((word, wIndex) => (
-                      <span
-                        key={`${word}-${wIndex}`}
-                        data-current-word={wIndex === wordIndex ? 'true' : undefined}
-                        className={`inline-block mr-3 ${
-                          wIndex < wordIndex && wordStatuses?.[wIndex] === 'incorrect'
-                            ? 'underline decoration-red-500 decoration-2'
-                            : ''
-                        } ${wIndex === wordIndex ? 'relative' : ''}`}
-                      >
-                        {word.split('').map((char, charIndex) => {
-                          const status = getCharStatus(wIndex, charIndex);
-                          let textColor = colors.untyped;
-                          if (status === 'correct') textColor = colors.correct;
-                          if (status === 'incorrect') textColor = colors.incorrect;
-                          const isCurrentChar = (wIndex === wordIndex && charIndex === input.length);
-                          if (isCurrentChar) textColor = colors.current;
-                          const showCursor = (wIndex === wordIndex && charIndex === input.length + 1);
-                          return (
-                            <span key={charIndex} data-cursor={showCursor ? 'true' : undefined} className={`${textColor} transition-colors duration-75 relative inline-block`}>
-                              {showCursor && <span className="absolute -left-0.5 top-0 bottom-0 w-0.5" style={{ backgroundColor: colors.cursor, animation: 'blinkCursor 1s step-end infinite' }} />}
-                              {char}
-                            </span>
-                          );
-                        })}
-                      </span>
-                    ))}
+                    {words.map((word, wIndex) => {
+                      // Cursor sits at the LEFT edge of the letter to type.
+                      // When the whole word is typed, it moves to the right edge of the last letter.
+                      const atWordEnd = input.length >= word.length;
+                      return (
+                        <span
+                          key={`${word}-${wIndex}`}
+                          data-current-word={wIndex === wordIndex ? 'true' : undefined}
+                          className={`inline-block mr-3 ${
+                            wIndex < wordIndex && wordStatuses?.[wIndex] === 'incorrect'
+                              ? 'underline decoration-red-500 decoration-2'
+                              : ''
+                          } ${wIndex === wordIndex ? 'relative' : ''}`}
+                        >
+                          {word.split('').map((char, charIndex) => {
+                            const status = getCharStatus(wIndex, charIndex);
+                            let textColor = colors.untyped;
+                            if (status === 'correct') textColor = colors.correct;
+                            if (status === 'incorrect') textColor = colors.incorrect;
+                            const isCurrentChar = (wIndex === wordIndex && charIndex === input.length);
+                            if (isCurrentChar) textColor = colors.current;
+
+                            const cursorLeft =
+                              wIndex === wordIndex && !atWordEnd && charIndex === input.length;
+                            const cursorRight =
+                              wIndex === wordIndex && atWordEnd && charIndex === word.length - 1;
+
+                            return (
+                              <span key={charIndex} className={`${textColor} transition-colors duration-75 relative inline-block`}>
+                                {(cursorLeft || cursorRight) && (
+                                  <span
+                                    className="absolute top-0 bottom-0 w-0.5"
+                                    style={{
+                                      [cursorLeft ? 'left' : 'right']: '-2px',
+                                      backgroundColor: colors.cursor,
+                                      animation: 'blinkCursor 1s step-end infinite',
+                                    }}
+                                  />
+                                )}
+                                {char}
+                              </span>
+                            );
+                          })}
+                        </span>
+                      );
+                    })}
                   </div>
                 </div>
               </div>
