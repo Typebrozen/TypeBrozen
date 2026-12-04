@@ -4,8 +4,36 @@
 
 import { EngineState, Stats } from "./types";
 
+// Devanagari me ek hi akshar do tarah se likha ja sakta hai (jaise ड़ ek
+// code point ya ड + ़). NFC se dono taraf ek hi form ho jata hai, taaki
+// sahi type kiya hua word galat na ginta jaye.
+function norm(s: string): string {
+  return s.normalize("NFC");
+}
+
+// Do strings ke beech kitne characters ka fark hai (insert / delete / badlav).
+// Pehle ka position-by-position compare ek matra choot jane par baaki sab
+// characters ko galat gin leta tha.
+function editDistance(a: string, b: string): number {
+  const x = Array.from(a);
+  const y = Array.from(b);
+  if (x.length === 0) return y.length;
+  if (y.length === 0) return x.length;
+
+  let prev: number[] = Array.from({ length: y.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= x.length; i++) {
+    const curr: number[] = [i];
+    for (let j = 1; j <= y.length; j++) {
+      const cost = x[i - 1] === y[j - 1] ? 0 : 1;
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+    }
+    prev = curr;
+  }
+  return prev[y.length];
+}
+
 export function createInitialState(paragraph: string, durationMs: number = 60000): EngineState {
-  const words = paragraph.split(/\s+/).filter(Boolean);
+  const words = norm(paragraph).split(/\s+/).filter(Boolean);
   return {
     words,
     wordIndex: 0,
@@ -24,7 +52,7 @@ export function createInitialState(paragraph: string, durationMs: number = 60000
 export function appendChar(state: EngineState, char: string): EngineState {
   if (state.finished) return state;
   const startTime = state.startTime ?? Date.now();
-  return { ...state, typed: state.typed + char, startTime };
+  return { ...state, typed: norm(state.typed + char), startTime };
 }
 
 // GAIL mode ke liye: poora current-word ka typed text replace karta hai
@@ -34,7 +62,7 @@ export function appendChar(state: EngineState, char: string): EngineState {
 export function setTyped(state: EngineState, newTyped: string): EngineState {
   if (state.finished) return state;
   const startTime = state.startTime ?? Date.now();
-  return { ...state, typed: newTyped, startTime };
+  return { ...state, typed: norm(newTyped), startTime };
 }
 
 export function backspace(state: EngineState): EngineState {
@@ -59,6 +87,7 @@ export function reopenPreviousWord(state: EngineState, maxWordsBack: number): En
 
   const prevIndex = state.wordIndex - 1;
   const prevTyped = state.typedHistory[prevIndex] ?? "";
+  const prevTarget = state.words[prevIndex] ?? "";
 
   const wordResults = [...state.wordResults];
   wordResults[prevIndex] = null; // dobara judge hoga jab commit hoga
@@ -66,12 +95,18 @@ export function reopenPreviousWord(state: EngineState, maxWordsBack: number): En
   const typedHistory = [...state.typedHistory];
   typedHistory[prevIndex] = null;
 
+  // Is word ka purana hissa (characters + galtiyan) hata do, nahi to
+  // dobara commit hone par double count ho jata hai.
+  const prevErrors = norm(prevTyped) === prevTarget ? 0 : editDistance(prevTarget, norm(prevTyped));
+
   return {
     ...state,
     wordIndex: prevIndex,
     typed: prevTyped,
     wordResults,
     typedHistory,
+    totalCharsTyped: Math.max(0, state.totalCharsTyped - (prevTyped.length + 1)),
+    totalErrors: Math.max(0, state.totalErrors - prevErrors),
     reopenedCount: state.reopenedCount + 1,
   };
 }
@@ -79,15 +114,15 @@ export function reopenPreviousWord(state: EngineState, maxWordsBack: number): En
 export function commitWord(state: EngineState): EngineState {
   if (state.finished) return state;
 
+  // Khaali word par Space dabne se word skip nahi hona chahiye
+  // (galti se double space dab jaye to agla word wrong na ho jaye).
+  if (state.typed.length === 0) return state;
+
   const target = state.words[state.wordIndex];
-  const typed = state.typed;
+  const typed = norm(state.typed);
   const isCorrect = target === typed;
 
-  let charErrors = 0;
-  const maxLen = Math.max(target.length, typed.length);
-  for (let i = 0; i < maxLen; i++) {
-    if (typed[i] !== target[i]) charErrors++;
-  }
+  const charErrors = isCorrect ? 0 : editDistance(target, typed);
 
   const wordResults = [...state.wordResults];
   wordResults[state.wordIndex] = isCorrect ? "correct" : "incorrect";

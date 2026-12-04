@@ -3,12 +3,12 @@ import { createPortal } from "react-dom";
 import { createInitialState, appendChar, setTyped, backspace, commitWord, checkTimeout, computeStats } from "../engine/engine";
 import { toGraphemeSpans } from "../engine/graphemes";
 import { toKrutiSpans } from "../engine/krutiSpans";
-import { resolvePhysicalKey, resolveAltGrKey, isShiftedLabel } from "../engine/physicalKey";
+import { resolvePhysicalKey, resolveAltGrKey } from "../engine/physicalKey";
 import { getNextKeyInfo } from "../engine/nextKey";
 import { getNextKrutiKeyInfo } from "../engine/krutiNextKey";
 import { prepareCustomParagraph } from "../engine/customText";
 import { MANGAL_KEYMAP, NUKTA_KEYMAP } from "../layouts/mangal-keymap";
-import { GAIL_KEYMAP, gailApply, gailPlan } from "../layouts/gail-engine";
+import { resolveGailKey, gailLabelInfo, gailApply, gailPlan } from "../layouts/gail-engine";
 import { HINDI_PARAGRAPHS, KRUTIDEV_PARAGRAPHS } from "../lessons/HindiParagraphs";
 import VirtualKeyboard from "./VirtualKeyboard";
 import ExamMode from "./ExamMode";
@@ -23,7 +23,7 @@ import {
 } from "../utils/sounds";
 
 const IGNORED_KEYS = new Set([
-  "Shift", "Control", "Alt", "Meta", "CapsLock", "Tab", "Escape",
+  "Shift", "Control", "Alt", "AltGraph", "Meta", "CapsLock", "Tab", "Escape",
   "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown",
   "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
 ]);
@@ -71,7 +71,9 @@ const MODE_TRANSITION_STYLE = `
   }
 `;
 
-function randomParagraph(source) {
+// transform (optional): har paragraph ko pehle badal deta hai (jaise GAIL ke liye
+// untypeable words hatana). Khaali nikle to wo paragraph chhod diya jata hai.
+function randomParagraph(source, transform) {
   const usedIndexes = new Set();
   let combined = "";
   let wordCount = 0;
@@ -81,7 +83,8 @@ function randomParagraph(source) {
     if (usedIndexes.has(idx)) continue;
     usedIndexes.add(idx);
 
-    const piece = source[idx];
+    const piece = transform ? transform(source[idx]) : source[idx];
+    if (!piece) continue;
     combined = combined ? combined + " " + piece : piece;
     wordCount += piece.split(/\s+/).filter(Boolean).length;
   }
@@ -97,13 +100,37 @@ function normGail(s) {
   return s.normalize("NFC");
 }
 
+// Kya ye word GAIL (normal + Shift + Right Alt) se type ho sakta hai?
+// Natija yaad rakha jata hai taaki baar-baar ginti na ho.
+const gailTypeableCache = new Map();
+function gailTypeable(word) {
+  if (!gailTypeableCache.has(word)) {
+    gailTypeableCache.set(word, gailPlan(word, "", true) !== null);
+  }
+  return gailTypeableCache.get(word);
+}
+
+// Text me se sirf wahi words rakhta hai jo GAIL se type ho sakte hain.
+function gailFilterText(text) {
+  return normGail(text).split(/\s+/).filter(Boolean).filter(gailTypeable).join(" ");
+}
+
+// Random paragraph banata hai, mode ke hisaab se.
+function makeRandomText(activeMode) {
+  if (activeMode === "krutidev") return randomParagraph(KRUTIDEV_PARAGRAPHS);
+  if (activeMode === "gail") {
+    return randomParagraph(HINDI_PARAGRAPHS, gailFilterText) || normGail(randomParagraph(HINDI_PARAGRAPHS));
+  }
+  return randomParagraph(HINDI_PARAGRAPHS);
+}
+
 // Custom text ko GAIL ke liye taiyaar karta hai: Unicode me badalta hai aur
-// wo words hata deta hai jo GAIL main-layer se type nahi ho sakte.
+// wo words hata deta hai jo GAIL se type nahi ho sakte.
 function prepareParagraphFor(activeMode, text) {
   if (activeMode === "gail") {
     const { paragraph, skippedCount } = prepareCustomParagraph(text, "mangal");
     const words = normGail(paragraph).split(/\s+/).filter(Boolean);
-    const typeable = words.filter((w) => gailPlan(w) !== null);
+    const typeable = words.filter(gailTypeable);
     return {
       paragraph: typeable.join(" "),
       skippedCount: skippedCount + (words.length - typeable.length),
@@ -113,19 +140,21 @@ function prepareParagraphFor(activeMode, text) {
 }
 
 // InScript / Krutidev: kya ab tak type hua text word ke shuru se match karta hai?
-// (NFD me compare taaki ड़ जaise nukta akshar ek form ho ya do, fark na pade)
+// (NFD me compare taaki ड़ jaise nukta akshar ek form ho ya do, fark na pade)
 function isOffTrack(word, typed) {
   if (typed.length === 0) return false;
   return !word.normalize("NFD").startsWith(typed.normalize("NFD"));
 }
 
 // Keyboard par agli key kaun si dabani hai (GAIL).
+// altGr: true ho to Right Alt (aur zaroorat ho to Shift) ke saath `label` wali key.
 function getGailNextKey(word, typed) {
   if (typed === word) return { label: " ", shift: false };
-  const plan = gailPlan(word, typed);
+  const plan = gailPlan(word, typed, true);
   if (!plan) return { label: "Backspace", shift: false }; // galat ho gaya — pehle mitao
-  const first = plan[0];
-  return { label: first, shift: isShiftedLabel(first) };
+  if (plan.length === 0) return { label: " ", shift: false };
+  const info = gailLabelInfo(plan[0]);
+  return { label: info.key, shift: info.shift, altGr: info.altGr };
 }
 
 function encouragement(cpm) {
@@ -164,12 +193,23 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
 
   const comboRef = useRef(0);
 
-  const typedTrackRef = useRef(state.typed);
-  const currentWordRef = useRef(state.words[state.wordIndex] ?? "");
-  useEffect(() => {
-    typedTrackRef.current = state.typed;
-    currentWordRef.current = state.words[state.wordIndex] ?? "";
-  }, [state.typed, state.wordIndex, state.words]);
+  // ── Hamesha taaza state ──
+  // Tez typing me React ka render aur useEffect thoda late hota hai. Agar sound /
+  // Space ka faisla purane state par ho, to sahi key par bhi "wrong" baj sakta hai
+  // ya Space ignore ho sakta hai. Isliye state ki ek copy ref me rakhte hain jo
+  // har key par TURANT badalti hai; render ke liye setState alag se hota hai.
+  const stateRef = useRef(state);
+  const commit = useCallback((next) => {
+    stateRef.current = next;
+    setState(next);
+  }, []);
+  const update = useCallback((fn) => {
+    const next = fn(stateRef.current);
+    if (next !== stateRef.current) {
+      stateRef.current = next;
+      setState(next);
+    }
+  }, []);
 
   const prevFinishedRef = useRef(state.finished);
   useEffect(() => {
@@ -213,15 +253,13 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
       setComboDisplay(0);
       if (testMode === "custom" && customReady) {
         const { paragraph } = prepareParagraphFor(activeMode, customText);
-        setState(createInitialState(paragraph, durationSeconds * 1000));
+        commit(createInitialState(paragraph, durationSeconds * 1000));
       } else {
-        const source = activeMode === "krutidev" ? KRUTIDEV_PARAGRAPHS : HINDI_PARAGRAPHS;
-        const text = randomParagraph(source);
-        setState(createInitialState(activeMode === "gail" ? normGail(text) : text, durationSeconds * 1000));
+        commit(createInitialState(makeRandomText(activeMode), durationSeconds * 1000));
       }
       setNow(Date.now());
     },
-    [selectedTime, mode, testMode, customReady, customText]
+    [selectedTime, mode, testMode, customReady, customText, commit]
   );
 
   const handleSelectTime = (minutes) => {
@@ -244,9 +282,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
     setCustomNotice(null);
     comboRef.current = 0;
     setComboDisplay(0);
-    const source = mode === "krutidev" ? KRUTIDEV_PARAGRAPHS : HINDI_PARAGRAPHS;
-    const text = randomParagraph(source);
-    setState(createInitialState(mode === "gail" ? normGail(text) : text, selectedTime * 1000));
+    commit(createInitialState(makeRandomText(mode), selectedTime * 1000));
     setNow(Date.now());
   };
 
@@ -272,7 +308,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
     );
     comboRef.current = 0;
     setComboDisplay(0);
-    setState(createInitialState(paragraph, selectedTime * 1000));
+    commit(createInitialState(paragraph, selectedTime * 1000));
     setCustomReady(true);
     setNow(Date.now());
   };
@@ -305,8 +341,11 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
   };
 
   useEffect(() => {
+    // agla char sahi hai ya nahi — hamesha ref ke taaza state se
     function playSoundFor(charToAppend) {
-      const expectedChar = currentWordRef.current[typedTrackRef.current.length];
+      const cur = stateRef.current;
+      const word = cur.words[cur.wordIndex] ?? "";
+      const expectedChar = word[cur.typed.length];
       if (charToAppend === expectedChar) {
         playKeySound();
       } else {
@@ -315,7 +354,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
     }
 
     function handleKeyDown(e) {
-      if (state.finished) return;
+      if (stateRef.current.finished) return;
       if (testMode === "custom" && !customReady) return;
 
       if (mode === "krutidev" && e.altKey && e.code && e.code.startsWith("Numpad")) {
@@ -327,7 +366,11 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
       e.preventDefault();
 
       if (e.code === "Space") {
-        const isWordCorrect = typedTrackRef.current === currentWordRef.current;
+        const cur = stateRef.current;
+        // Khaali Space (jaise galti se double Space) ko ignore karo — word skip nahi hona chahiye
+        if (cur.typed.length === 0) return;
+
+        const isWordCorrect = cur.typed === (cur.words[cur.wordIndex] ?? "");
         if (isWordCorrect) {
           comboRef.current += 1;
           const streak = comboRef.current;
@@ -346,31 +389,35 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
           comboRef.current = 0;
           setComboDisplay(0);
         }
-        setState((prev) => commitWord(prev));
+        update(commitWord);
         setNow(Date.now());
         return;
       }
       if (e.code === "Backspace") {
-        setState((prev) => backspace(prev));
+        update(backspace);
+        return;
+      }
+
+      // ── Remington GAIL: key -> seedha Unicode (gail-engine) ──
+      // Normal, Shift, Right Alt (AltGr) aur Right Alt+Shift — sab yahin se.
+      if (mode === "gail") {
+        const gailKey = resolveGailKey(e);
+        if (!gailKey) return;
+        const cur = stateRef.current;
+        const nextTyped = normGail(gailApply(cur.typed, gailKey));
+        if (nextTyped === cur.typed) return;
+        const word = cur.words[cur.wordIndex] ?? "";
+        if (gailPlan(word, nextTyped, true) !== null) {
+          playKeySound();
+        } else {
+          playWrongSound();
+        }
+        update((prev) => setTyped(prev, nextTyped));
         return;
       }
 
       const resolvedKey = resolvePhysicalKey(e);
       if (!resolvedKey) return;
-
-      // ── Remington GAIL: key -> seedha Unicode (gail-engine) ──
-      if (mode === "gail") {
-        if (!(resolvedKey in GAIL_KEYMAP)) return;
-        const nextTyped = normGail(gailApply(typedTrackRef.current, resolvedKey));
-        if (nextTyped === typedTrackRef.current) return;
-        if (gailPlan(currentWordRef.current, nextTyped) !== null) {
-          playKeySound();
-        } else {
-          playWrongSound();
-        }
-        setState((prev) => setTyped(prev, normGail(gailApply(prev.typed, resolvedKey))));
-        return;
-      }
 
       let charToAppend = null;
 
@@ -386,7 +433,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
       if (!charToAppend) return;
 
       playSoundFor(charToAppend);
-      setState((prev) => appendChar(prev, charToAppend));
+      update((prev) => appendChar(prev, charToAppend));
     }
 
     function handleHiddenInput(e) {
@@ -394,11 +441,11 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
       const typedChar = e.target.value;
       e.target.value = "";
       if (!typedChar) return;
-      if (state.finished) return;
+      if (stateRef.current.finished) return;
       if (testMode === "custom" && !customReady) return;
 
       playSoundFor(typedChar);
-      setState((prev) => appendChar(prev, typedChar));
+      update((prev) => appendChar(prev, typedChar));
     }
 
     window.addEventListener("keydown", handleKeyDown);
@@ -408,17 +455,17 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
       window.removeEventListener("keydown", handleKeyDown);
       hiddenInput?.removeEventListener("input", handleHiddenInput);
     };
-  }, [state.finished, mode, testMode, customReady]);
+  }, [state.finished, mode, testMode, customReady, update]);
 
   useEffect(() => {
     if (state.finished) return;
     const interval = setInterval(() => {
       const t = Date.now();
       setNow(t);
-      setState((prev) => checkTimeout(prev, t));
+      update((prev) => checkTimeout(prev, t));
     }, 250);
     return () => clearInterval(interval);
-  }, [state.finished]);
+  }, [state.finished, update]);
 
   const elapsedMs = state.startTime ? now - state.startTime : 0;
   const fontFamily =
@@ -616,9 +663,14 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
           </p>
         )}
         {mode === "gail" && (
-          <p className={`text-center text-xs ${t.textMuted}`}>
-            GAIL में छोटी इ की मात्रा (ि) व्यंजन के <strong>बाद</strong> टाइप होती है, और रेफ (Shift+Z) अगले व्यंजन से <strong>पहले</strong>
-          </p>
+          <div className="flex flex-col gap-1">
+            <p className={`text-center text-xs ${t.textMuted}`}>
+              GAIL में छोटी इ की मात्रा (ि) व्यंजन के <strong>बाद</strong> टाइप होती है, और रेफ (Shift+Z) अगले व्यंजन से <strong>पहले</strong>
+            </p>
+            <p className={`text-center text-xs ${t.textMuted}`}>
+              ङ, ञ और ! ? % + = जैसे चिन्ह <strong>Right Alt (AltGr)</strong> से बनते हैं — कीबोर्ड पर पीले अक्षर देखें
+            </p>
+          </div>
         )}
       </div>
 
@@ -711,7 +763,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
                     let typed = state.typed;
                     // GAIL: aadha bana akshar (jaise ख् ya अ jo k dabane par ख/आ banega)
                     // abhi galat na dikhe — sirf tab jab sach me sahi raaste par ho.
-                    if (mode === "gail" && typed.length > 0 && !word.startsWith(typed) && gailPlan(word, typed) !== null) {
+                    if (mode === "gail" && typed.length > 0 && !word.startsWith(typed) && gailPlan(word, typed, true) !== null) {
                       typed = typed.slice(0, -1);
                     }
 
@@ -760,7 +812,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
               <p className={`text-center text-xs ${t.textMuted}`}>{customNotice}</p>
             )}
 
-            {((nextKeyInfo?.altGr && mode === "mangal") ||
+            {((nextKeyInfo?.altGr && (mode === "mangal" || mode === "gail")) ||
               (nextKeyInfo?.altCode !== undefined && mode === "krutidev")) && (
               <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[92%] max-w-md">
                 <div className="text-center p-3 rounded-xl border border-yellow-500/40 bg-yellow-500/95 shadow-xl backdrop-blur">
@@ -768,6 +820,16 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
                     {mode === "mangal" ? (
                       <>
                         ⚠️ यह अक्षर <strong>Shift से नहीं</strong> बनता — कीबोर्ड की <strong>दाईं तरफ वाली Alt key</strong> दबाकर रखें, फिर <strong>{nextKeyInfo.label}</strong> दबाएं
+                      </>
+                    ) : mode === "gail" ? (
+                      <>
+                        ⚠️ यह अक्षर <strong>Right Alt (AltGr)</strong> से बनता है — <strong>दाईं तरफ वाली Alt key</strong> दबाकर रखें
+                        {nextKeyInfo.shift ? (
+                          <>
+                            , साथ में <strong>Shift</strong> भी
+                          </>
+                        ) : null}
+                        , फिर <strong>{nextKeyInfo.label}</strong> दबाएं
                       </>
                     ) : (
                       <>

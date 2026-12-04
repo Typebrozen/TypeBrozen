@@ -1,6 +1,7 @@
+import { useEffect, useState } from "react";
 import { CODE_TO_BASE_KEY, getShiftedLabel } from "../engine/physicalKey";
 import { MANGAL_KEYMAP, NUKTA_KEYMAP } from "../layouts/mangal-keymap";
-import { GAIL_KEYMAP } from "../layouts/gail-engine";
+import { GAIL_KEYMAP, GAIL_ALTGR_KEYMAP } from "../layouts/gail-engine";
 
 // Key sizes are computed purely by CSS clamp() — never JavaScript
 // measurement. This is deliberate: clamp() is resolved instantly and
@@ -71,12 +72,20 @@ function widthCss(u) {
   return `calc(var(--kb-unit) * ${u} + var(--kb-gap) * ${u - 1})`;
 }
 
-// mode: "mangal" | "krutidev" | "gail"
+// akeli matra / halant / nukta ke aage ◌ taaki saaf dikhe
+function withDottedCircle(g) {
+  return /^[\u0900-\u0903\u093A-\u094F]/.test(g) ? "\u25CC" + g : g;
+}
+
+// mode: "mangal" | "krutidev" | "gail" | "gailu"
 // GAIL raw keystrokes are identical to Krutidev's — the same physical
 // key positions print the same Devanagari-looking glyphs on a real
 // GAIL keyboard (that's the entire point of GAIL: familiar to Krutidev
 // typists). So for rendering purposes GAIL behaves exactly like
 // Krutidev — only Mangal is structurally different.
+//
+// nextKey = { label, shift, altGr } — for "gailu" with altGr: true, `label`
+// is the BASE physical key (e.g. "1"), shift tells if Shift is also needed.
 export default function VirtualKeyboard({ nextKey, mode = "mangal", theme, themeStyles: t }) {
   // "gailu" = practice-mode GAIL (seedha Unicode). Purana "gail" (ExamMode) pehle jaisa hi raha.
   const isGailUnicode = mode === "gailu";
@@ -85,14 +94,46 @@ export default function VirtualKeyboard({ nextKey, mode = "mangal", theme, theme
     ? "'Kruti Dev 010', sans-serif"
     : "'Noto Sans Devanagari', 'Mangal', sans-serif";
 
+  // ── GAIL AltGr layer view ──
+  // Teen cheezein is layer ko dikhati hain: (1) toggle button, (2) Right Alt
+  // dabakar rakhne par apne aap, (3) jab agla key AltGr se hi banta ho.
+  const [altLayerOn, setAltLayerOn] = useState(false);
+  const [altHeld, setAltHeld] = useState(false);
+
+  useEffect(() => {
+    if (!isGailUnicode) return;
+    const onDown = (e) => {
+      if (e.code === "AltRight") setAltHeld(true);
+    };
+    const onUp = (e) => {
+      if (e.code === "AltRight") setAltHeld(false);
+    };
+    const onBlur = () => setAltHeld(false);
+    window.addEventListener("keydown", onDown);
+    window.addEventListener("keyup", onUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onDown);
+      window.removeEventListener("keyup", onUp);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [isGailUnicode]);
+
+  const showAltLayer = isGailUnicode && (altLayerOn || altHeld || !!nextKey?.altGr);
+
   function glyphFor(label) {
     if (isGailUnicode) {
-      const g = GAIL_KEYMAP[label] ?? "";
-      // akeli matra / halant / nukta ke aage ◌ taaki saaf dikhe
-      return /^[\u0900-\u0903\u093A-\u094F]/.test(g) ? "\u25CC" + g : g;
+      return withDottedCircle(GAIL_KEYMAP[label] ?? "");
     }
     if (isRawGlyphMode) return label;
     return MANGAL_KEYMAP[label] ?? "";
+  }
+
+  function altGlyphFor(base, withShift) {
+    const g = GAIL_ALTGR_KEYMAP[(withShift ? "AltGr+Shift+" : "AltGr+") + base] ?? "";
+    if (g === "\u200C") return "ZWNJ";
+    if (g === "\u200D") return "ZWJ";
+    return withDottedCircle(g);
   }
 
   // Alt+numpad special characters only apply to Krutidev's own extra
@@ -115,6 +156,27 @@ export default function VirtualKeyboard({ nextKey, mode = "mangal", theme, theme
         "--kb-font-small": "clamp(6px, 1.6vw, 9px)",
       }}
     >
+      {isGailUnicode && (
+        <div className="flex items-center justify-center gap-3 mb-2">
+          <button
+            type="button"
+            tabIndex={-1}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setAltLayerOn((v) => !v)}
+            className={`px-3 py-1 rounded-lg text-xs transition-all ${
+              showAltLayer ? `${t.glassButtonActive} ${t.textNormal}` : `${t.glassButton} ${t.textMuted}`
+            }`}
+          >
+            AltGr layer (Right Alt)
+          </button>
+          <span className={`text-[11px] ${t.textMuted}`}>
+            {showAltLayer
+              ? "पीले अक्षर: Right Alt दबाकर रखें (ऊपर वाले के लिए Shift भी)"
+              : "Right Alt दबाकर रखने पर AltGr वाले अक्षर दिखेंगे"}
+          </span>
+        </div>
+      )}
+
       <div className="flex flex-col gap-1.5 items-center w-max mx-auto">
         {ROWS.map((row, rIdx) => (
           <div key={rIdx} className="flex gap-1.5">
@@ -124,8 +186,11 @@ export default function VirtualKeyboard({ nextKey, mode = "mangal", theme, theme
 
               if (FUNCTION_KEYS.has(code)) {
                 const isShiftHighlight =
-                  nextKey?.shift && !nextKey?.altGr && (code === "ShiftLeft" || code === "ShiftRight");
-                const isAltGrHighlight = mode === "mangal" && nextKey?.altGr && code === "AltRight";
+                  nextKey?.shift &&
+                  (isGailUnicode || !nextKey?.altGr) &&
+                  (code === "ShiftLeft" || code === "ShiftRight");
+                const isAltGrHighlight =
+                  (mode === "mangal" || isGailUnicode) && nextKey?.altGr && code === "AltRight";
                 const isAltCodeHighlight =
                   showAltCodeBanner && (code === "AltLeft" || code === "AltRight");
                 const isSpaceHighlight = code === "Space" && nextKey?.label === " ";
@@ -144,23 +209,38 @@ export default function VirtualKeyboard({ nextKey, mode = "mangal", theme, theme
                         : t.keyboardFnKey,
                     ].join(" ")}
                   >
-                    {code === "Space" ? (isSpaceHighlight ? "अगला शब्द" : "") : FUNCTION_LABELS[code]}
+                    {code === "Space"
+                      ? isSpaceHighlight ? "अगला शब्द" : ""
+                      : code === "AltRight" && isGailUnicode
+                      ? "AltGr"
+                      : FUNCTION_LABELS[code]}
                   </div>
                 );
               }
 
               const base = CODE_TO_BASE_KEY[code];
               const shiftLabel = getShiftedLabel(base);
-              const baseGlyph = glyphFor(base);
-              const shiftGlyph = glyphFor(shiftLabel);
+              const baseGlyph = showAltLayer ? altGlyphFor(base, false) : glyphFor(base);
+              const shiftGlyph = showAltLayer ? altGlyphFor(base, true) : glyphFor(shiftLabel);
               const nuktaGlyph = mode === "mangal" ? NUKTA_KEYMAP[base] : null;
 
-              const isActiveBase =
-                nextKey && !nextKey.shift && !nextKey.altGr && nextKey.altCode === undefined && nextKey.label === base;
-              const isActiveShift =
-                nextKey && nextKey.shift && !nextKey.altGr && nextKey.label === shiftLabel;
+              let isActiveBase;
+              let isActiveShift;
+              if (showAltLayer) {
+                // AltGr layer: nextKey.label = physical (base) key
+                isActiveBase = !!nextKey?.altGr && !nextKey.shift && nextKey.label === base;
+                isActiveShift = !!nextKey?.altGr && !!nextKey.shift && nextKey.label === base;
+              } else {
+                isActiveBase =
+                  nextKey && !nextKey.shift && !nextKey.altGr && nextKey.altCode === undefined && nextKey.label === base;
+                isActiveShift =
+                  nextKey && nextKey.shift && !nextKey.altGr && nextKey.label === shiftLabel;
+              }
               const isActiveAltGr = mode === "mangal" && nextKey && nextKey.altGr && nextKey.label === base;
               const active = isActiveBase || isActiveShift || isActiveAltGr;
+
+              // AltGr layer ke akshar peele; active key par safed (text-white) hi rahe
+              const altColor = showAltLayer && !active ? { color: "#facc15" } : null;
 
               return (
                 <div
@@ -180,6 +260,7 @@ export default function VirtualKeyboard({ nextKey, mode = "mangal", theme, theme
                       fontWeight: isActiveShift ? "bold" : "normal",
                       opacity: isActiveAltGr ? 0.1 : isActiveShift ? 1 : 0.55,
                       fontFamily: glyphFontFamily,
+                      ...altColor,
                     }}
                   >
                     {shiftGlyph}
@@ -190,6 +271,7 @@ export default function VirtualKeyboard({ nextKey, mode = "mangal", theme, theme
                       fontWeight: isActiveBase ? "bold" : "normal",
                       opacity: isActiveShift ? 0.4 : 1,
                       fontFamily: glyphFontFamily,
+                      ...altColor,
                     }}
                   >
                     {baseGlyph}
