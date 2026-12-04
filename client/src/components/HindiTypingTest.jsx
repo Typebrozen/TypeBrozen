@@ -174,6 +174,8 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
   const [customNotice, setCustomNotice] = useState(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [comboDisplay, setComboDisplay] = useState(0);
+  // Custom me jo text start kiya tha (Forward button ke liye yaad rakhte hain)
+  const [startedCustomText, setStartedCustomText] = useState(null);
 
   // Header (top-right corner, App.jsx) me Custom / Exam Mode buttons yahin se dikhte hain
   const [headerSlot, setHeaderSlot] = useState(null);
@@ -280,6 +282,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
     setCustomReady(false);
     setCustomText("");
     setCustomNotice(null);
+    setStartedCustomText(null);
     comboRef.current = 0;
     setComboDisplay(0);
     commit(createInitialState(makeRandomText(mode), selectedTime * 1000));
@@ -310,8 +313,34 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
     setComboDisplay(0);
     commit(createInitialState(paragraph, selectedTime * 1000));
     setCustomReady(true);
+    setStartedCustomText(customText);
     setNow(Date.now());
   };
+
+  // Custom ka Back button:
+  //  - typing / result se -> wapas text paste screen (text bacha rehta hai)
+  //  - paste screen se   -> wapas normal Time typing
+  const handleCustomBack = () => {
+    if (customReady) {
+      setCustomReady(false);
+      setCustomNotice(null);
+      comboRef.current = 0;
+      setComboDisplay(0);
+      // purani chalti typing band: fresh (not-started) state taaki timer result na dikha de
+      commit(createInitialState(makeRandomText(mode), selectedTime * 1000));
+      setNow(Date.now());
+    } else {
+      handleModeToggle("time");
+    }
+  };
+
+  // Forward: sirf tab jab wapas aaye ho aur text wahi ho jo pehle start kiya tha
+  const canCustomForward =
+    testMode === "custom" &&
+    !customReady &&
+    startedCustomText !== null &&
+    customText === startedCustomText &&
+    customText.trim().length > 0;
 
   const handleDownloadPdf = (stats) => {
     setDownloadingPdf(true);
@@ -341,7 +370,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
   };
 
   useEffect(() => {
-    // agla char sahi hai ya nahi — hamesha ref ke taaza state se
+    // agla char sahi hai ya nahi — hamesha ref ke taaze state se
     function playSoundFor(charToAppend) {
       const cur = stateRef.current;
       const word = cur.words[cur.wordIndex] ?? "";
@@ -499,6 +528,30 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
       )
     : null;
 
+  // ── Custom ka Back / Forward bar ──
+  const customNavBar = (
+    <div className="flex items-center gap-2 w-full">
+      <button
+        onClick={handleCustomBack}
+        className={`btn-hover shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${t.btn}`}
+        title={customReady ? "Text badalne ke liye wapas" : "Normal typing par wapas"}
+      >
+        ← Back
+      </button>
+      <p className={`flex-1 text-center text-xs ${t.textMuted}`}>
+        Custom › {customReady ? "Typing" : "Paste text"}
+      </p>
+      <button
+        onClick={handleStartCustom}
+        disabled={!canCustomForward}
+        className={`btn-hover shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${t.btn}`}
+        title="Aage jao"
+      >
+        Forward →
+      </button>
+    </div>
+  );
+
   if (showExam) {
     return (
       <>
@@ -518,6 +571,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
       <>
         {headerButtons}
         <div className="flex flex-col items-center gap-6 max-w-2xl mx-auto w-full py-8">
+          {testMode === "custom" && customNavBar}
           <div className="text-center">
             <p className={`text-[clamp(3rem,10vw,6rem)] font-bold tabular-nums ${t.textNormal}`}>{stats.cpm}</p>
             <p className={`text-xs uppercase tracking-widest mt-2 ${t.textMuted}`}>Characters Per Minute</p>
@@ -673,6 +727,10 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
           </div>
         )}
       </div>
+
+      {testMode === "custom" && (
+        <div className="mt-6 w-full max-w-2xl mx-auto">{customNavBar}</div>
+      )}
 
       {/* ── VARIABLE-HEIGHT SECTION BELOW ──
           key={testMode + customReady} forces React to remount this block on every
