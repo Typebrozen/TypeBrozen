@@ -23,6 +23,8 @@ export default function TypingTest({ theme, themeStyles: t }) {
   const [customReady, setCustomReady] = useState(false);
   const [selectedTime, setSelectedTime] = useState(60);
   const [selectedPreset, setSelectedPreset] = useState(null);
+  // Custom me jo text start kiya tha (Forward button ke liye yaad rakhte hain)
+  const [startedCustomText, setStartedCustomText] = useState(null);
 
   // Header (top-right corner, App.jsx): Custom button yahin se dikhta hai
   const [headerSlot, setHeaderSlot] = useState(null);
@@ -70,6 +72,7 @@ export default function TypingTest({ theme, themeStyles: t }) {
     setCustomReady(false);
     setCustomText('');
     setSelectedPreset(null);
+    setStartedCustomText(null);
     reset();
   };
 
@@ -82,6 +85,32 @@ export default function TypingTest({ theme, themeStyles: t }) {
     setSelectedPreset(preset.title);
     setCustomText(preset.text);
   };
+
+  const handleStartCustom = () => {
+    if (customText.trim().length === 0) return;
+    setCustomReady(true);
+    setStartedCustomText(customText);
+  };
+
+  // Custom ka Back button:
+  //  - typing / result se -> wapas text paste screen (text bacha rehta hai)
+  //  - paste screen se   -> wapas normal Time typing
+  const handleCustomBack = () => {
+    if (customReady) {
+      setCustomReady(false);
+      reset();
+    } else {
+      handleModeChange('time');
+    }
+  };
+
+  // Forward: sirf tab jab wapas aaye ho aur text wahi ho jo pehle start kiya tha
+  const canCustomForward =
+    mode === 'custom' &&
+    !customReady &&
+    startedCustomText !== null &&
+    customText === startedCustomText &&
+    customText.trim().length > 0;
 
   // Next character to type (for the on-screen keyboard highlight)
   const currentWord = words[wordIndex] || '';
@@ -111,6 +140,30 @@ export default function TypingTest({ theme, themeStyles: t }) {
       )
     : null;
 
+  // ── Custom ka Back / Forward bar ──
+  const customNavBar = (
+    <div className="flex items-center gap-2 w-full">
+      <button
+        onClick={handleCustomBack}
+        className={`btn-hover shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${colors.btn}`}
+        title={customReady ? 'Text badalne ke liye wapas' : 'Normal typing par wapas'}
+      >
+        ← Back
+      </button>
+      <p className={`flex-1 text-center text-xs ${colors.textMuted}`}>
+        Custom › {customReady ? 'Typing' : 'Paste text'}
+      </p>
+      <button
+        onClick={handleStartCustom}
+        disabled={!canCustomForward}
+        className={`btn-hover shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${colors.btn}`}
+        title="Aage jao"
+      >
+        Forward →
+      </button>
+    </div>
+  );
+
   if (loading && mode !== 'custom') {
     return (
       <>
@@ -134,6 +187,9 @@ export default function TypingTest({ theme, themeStyles: t }) {
     return (
       <>
         {headerButtons}
+        {mode === 'custom' && (
+          <div className="max-w-2xl mx-auto w-full mb-4">{customNavBar}</div>
+        )}
         <ResultScreen
           theme={theme}
           colors={colors}
@@ -160,6 +216,10 @@ export default function TypingTest({ theme, themeStyles: t }) {
       <div className="flex justify-end relative z-30">
         <SoundControls themeStyles={colors} />
       </div>
+
+      {mode === 'custom' && (
+        <div className="max-w-2xl mx-auto w-full">{customNavBar}</div>
+      )}
 
       {/* Everything below gets a fresh key on every mode switch, so the
           fade/slide-in animation replays each time. */}
@@ -221,7 +281,7 @@ export default function TypingTest({ theme, themeStyles: t }) {
             />
 
             <button
-              onClick={() => customText.trim().length > 0 && setCustomReady(true)}
+              onClick={handleStartCustom}
               className={`mx-auto px-8 py-3 rounded-xl text-sm font-medium transition-all hover:scale-105 ${
                 customText.trim().length > 0
                   ? (theme === 'dark' ? 'bg-white text-black' : theme === 'sepia' ? 'bg-[#5a4a2e] text-white' : 'bg-gray-800 text-white')
