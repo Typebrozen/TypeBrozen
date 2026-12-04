@@ -43,6 +43,7 @@ const MODE_LABELS = {
 
 const DEFAULT_MINUTES = 1;
 const MIN_WORDS = 70;
+const WORDS_PER_MINUTE_TARGET = 80; // tez typist ke liye bhi text kam na pade
 const MILESTONE_EVERY = 10; // har itne sahi words par celebration sound
 const COMBO_BREAK_MIN = 5; // itni streak ke baad tootne par "whoomp" sound
 
@@ -71,22 +72,44 @@ const MODE_TRANSITION_STYLE = `
   }
 `;
 
+// Time ke hisaab se kitne words chahiye (1 min = 80 words, 15 min = 1200 words)
+function wordsNeeded(seconds) {
+  return Math.max(MIN_WORDS, Math.ceil((seconds / 60) * WORDS_PER_MINUTE_TARGET));
+}
+
 // transform (optional): har paragraph ko pehle badal deta hai (jaise GAIL ke liye
 // untypeable words hatana). Khaali nikle to wo paragraph chhod diya jata hai.
-function randomParagraph(source, transform) {
-  const usedIndexes = new Set();
+// minWords: kam se kam itne words hone chahiye. Paragraphs khatam hone par
+// dobara naye shuffle se chalte rahte hain (lagatar typing ke liye).
+function randomParagraph(source, transform, minWords = MIN_WORDS) {
+  const pieces = [];
+  for (const s of source) {
+    const p = transform ? transform(s) : s;
+    if (p) pieces.push(p);
+  }
+  if (pieces.length === 0) return "";
+
   let combined = "";
   let wordCount = 0;
+  let last = -1;
 
-  while (wordCount < MIN_WORDS && usedIndexes.size < source.length) {
-    const idx = Math.floor(Math.random() * source.length);
-    if (usedIndexes.has(idx)) continue;
-    usedIndexes.add(idx);
-
-    const piece = transform ? transform(source[idx]) : source[idx];
-    if (!piece) continue;
-    combined = combined ? combined + " " + piece : piece;
-    wordCount += piece.split(/\s+/).filter(Boolean).length;
+  while (wordCount < minWords) {
+    const order = pieces.map((_, i) => i);
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    // naya round pichle round ke aakhri paragraph se shuru na ho
+    if (order.length > 1 && order[0] === last) {
+      [order[0], order[1]] = [order[1], order[0]];
+    }
+    for (const idx of order) {
+      const piece = pieces[idx];
+      combined = combined ? combined + " " + piece : piece;
+      wordCount += piece.split(/\s+/).filter(Boolean).length;
+      last = idx;
+      if (wordCount >= minWords) break;
+    }
   }
 
   return combined;
@@ -115,13 +138,17 @@ function gailFilterText(text) {
   return normGail(text).split(/\s+/).filter(Boolean).filter(gailTypeable).join(" ");
 }
 
-// Random paragraph banata hai, mode ke hisaab se.
-function makeRandomText(activeMode) {
-  if (activeMode === "krutidev") return randomParagraph(KRUTIDEV_PARAGRAPHS);
+// Random paragraph banata hai, mode aur time ke hisaab se.
+function makeRandomText(activeMode, seconds = DEFAULT_MINUTES * 60) {
+  const minWords = wordsNeeded(seconds);
+  if (activeMode === "krutidev") return randomParagraph(KRUTIDEV_PARAGRAPHS, undefined, minWords);
   if (activeMode === "gail") {
-    return randomParagraph(HINDI_PARAGRAPHS, gailFilterText) || normGail(randomParagraph(HINDI_PARAGRAPHS));
+    return (
+      randomParagraph(HINDI_PARAGRAPHS, gailFilterText, minWords) ||
+      normGail(randomParagraph(HINDI_PARAGRAPHS, undefined, minWords))
+    );
   }
-  return randomParagraph(HINDI_PARAGRAPHS);
+  return randomParagraph(HINDI_PARAGRAPHS, undefined, minWords);
 }
 
 // Custom text ko GAIL ke liye taiyaar karta hai: Unicode me badalta hai aur
@@ -257,7 +284,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
         const { paragraph } = prepareParagraphFor(activeMode, customText);
         commit(createInitialState(paragraph, durationSeconds * 1000));
       } else {
-        commit(createInitialState(makeRandomText(activeMode), durationSeconds * 1000));
+        commit(createInitialState(makeRandomText(activeMode, durationSeconds), durationSeconds * 1000));
       }
       setNow(Date.now());
     },
@@ -285,7 +312,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
     setStartedCustomText(null);
     comboRef.current = 0;
     setComboDisplay(0);
-    commit(createInitialState(makeRandomText(mode), selectedTime * 1000));
+    commit(createInitialState(makeRandomText(mode, selectedTime), selectedTime * 1000));
     setNow(Date.now());
   };
 
@@ -327,7 +354,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
       comboRef.current = 0;
       setComboDisplay(0);
       // purani chalti typing band: fresh (not-started) state taaki timer result na dikha de
-      commit(createInitialState(makeRandomText(mode), selectedTime * 1000));
+      commit(createInitialState(makeRandomText(mode, selectedTime), selectedTime * 1000));
       setNow(Date.now());
     } else {
       handleModeToggle("time");
