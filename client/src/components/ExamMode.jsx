@@ -9,18 +9,14 @@ import {
   checkTimeout,
   computeStats,
 } from "../engine/engine";
-import { toGraphemeSpans } from "../engine/graphemes";
-import { toKrutiSpans } from "../engine/krutiSpans";
 import { resolvePhysicalKey, resolveAltGrKey } from "../engine/physicalKey";
-import { getNextKeyInfo } from "../engine/nextKey";
-import { getNextKrutiKeyInfo } from "../engine/krutiNextKey";
 import { MANGAL_KEYMAP, NUKTA_KEYMAP } from "../layouts/mangal-keymap";
-import { GAIL_KEYMAP, gailApply, gailPlan } from "../layouts/gail-engine";
+import { resolveGailKey, gailApply, gailPlan } from "../layouts/gail-engine";
 import { EXAM_CONFIGS } from "../lessons/examConfig";
 import { resolveChapters } from "../lessons/contentResolver";
 
 const IGNORED_KEYS = new Set([
-  "Shift", "Control", "Alt", "Meta", "CapsLock", "Tab", "Escape",
+  "Shift", "Control", "Alt", "AltGraph", "Meta", "CapsLock", "Tab", "Escape",
   "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown",
   "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
 ]);
@@ -47,10 +43,10 @@ function normGail(s) {
 }
 
 // GAIL ke liye chapter text: NFC me, aur sirf wahi words jo GAIL se type ho sakte hain
-// (taaki exam me koi aisa word na aaye jo type hi na ho paye).
+// (normal + Shift + Right Alt) — taaki exam me koi aisa word na aaye jo type hi na ho paye.
 const gailTypeableCache = new Map();
 function gailTypeable(word) {
-  if (!gailTypeableCache.has(word)) gailTypeableCache.set(word, gailPlan(word) !== null);
+  if (!gailTypeableCache.has(word)) gailTypeableCache.set(word, gailPlan(word, "", true) !== null);
   return gailTypeableCache.get(word);
 }
 function prepareChapterText(text, layout) {
@@ -92,11 +88,6 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
 
   const chapters = config && activeLayout ? resolveChapters(config.contentCategories, activeLayout) : [];
   const activeChapter = chapterIndex !== null ? chapters[chapterIndex] : null;
-
-  const typedTrackRef = useRef("");
-  useEffect(() => {
-    typedTrackRef.current = state?.typed ?? "";
-  }, [state?.typed]);
 
   const hiddenInputRef = useRef(null);
 
@@ -235,6 +226,7 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
       e.preventDefault();
 
       if (e.code === "Space") {
+        // (khaali Space ko engine ka commitWord khud ignore karta hai)
         setState((prev) => commitWord(prev));
         setNow(Date.now());
         return;
@@ -242,19 +234,25 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
 
       if (e.code === "Backspace") {
         if (config.backspaceMode === "none") return;
-        if (state.typed.length > 0) {
-          setState((prev) => backspace(prev));
-          return;
-        }
-        setState((prev) => reopenPreviousWord(prev, maxWordsBackFor(config.backspaceMode)));
+        // Faisla taaza state (prev) par — purane closure par nahi, taaki tez typing me
+        // Backspace galti se pichla word na khol de.
+        setState((prev) =>
+          prev.typed.length > 0
+            ? backspace(prev)
+            : reopenPreviousWord(prev, maxWordsBackFor(config.backspaceMode))
+        );
         return;
       }
 
       // ── Remington GAIL: key -> seedha Unicode (gail-engine) ──
+      // Normal, Shift, Right Alt (AltGr) aur Right Alt+Shift — sab yahin se.
       if (activeLayout === "gail") {
-        const gailKey = resolvePhysicalKey(e);
-        if (!gailKey || !(gailKey in GAIL_KEYMAP)) return;
-        setState((prev) => setTyped(prev, normGail(gailApply(prev.typed, gailKey))));
+        const gailKey = resolveGailKey(e);
+        if (!gailKey) return;
+        setState((prev) => {
+          const nextTyped = normGail(gailApply(prev.typed, gailKey));
+          return nextTyped === prev.typed ? prev : setTyped(prev, nextTyped);
+        });
         return;
       }
 
@@ -500,8 +498,10 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
     );
   }
 
+  // "आपकी टाइपिंग" me wahi dikhna chahiye jo user ne SACH me type kiya (galtiyan bhi),
+  // na ki passage ke sahi shabd.
   const typedSoFar =
-    state.words.slice(0, state.wordIndex).join(" ") +
+    state.typedHistory.slice(0, state.wordIndex).map((w) => w ?? "").join(" ") +
     (state.wordIndex > 0 ? " " : "") +
     state.typed;
 
@@ -528,6 +528,11 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
         {config.backspaceMode === "currentWordOnly" && "सिर्फ मौजूदा शब्द तक"}
         {config.backspaceMode === "currentPlusOneWord" && "मौजूदा + 1 पिछला शब्द"}
       </p>
+      {activeLayout === "gail" && (
+        <p className={`text-center text-xs ${t.textMuted}`}>
+          ङ, ञ और ! ? % + = जैसे चिन्ह <strong>Right Alt (AltGr)</strong> से बनते हैं
+        </p>
+      )}
       <button onClick={goBack} className={`mx-auto text-xs ${t.textMuted} underline`}>
         Chapter बदलें
       </button>
