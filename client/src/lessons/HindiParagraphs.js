@@ -1,5 +1,7 @@
 // ── 1. MANGAL (UNICODE) PARAGRAPHS ──
 // This is your original text. It is used when Mangal font is selected.
+// (Dono Inscript aur GAIL me har shabd sirf normal + Shift keys se type hota hai —
+// verified; paragraphs me Devanagari ke alawa sirf comma hai.)
 export const HINDI_PARAGRAPHS = [
   "आम घर पानी खाना काम देश लोग बात हाथ दिन रात समय जगह साल बच्चा महिला पुरुष सरकार राज्य शहर",
   "गांव स्कूल किताब पढ़ना लिखना खेलना दौड़ना पीना सोना उठना बैठना चलना आना जाना करना होना देना लेना बोलना",
@@ -27,6 +29,14 @@ export const HINDI_PARAGRAPHS = [
 // Naye 3 bade stories dost ne khud Krutidev font mein type karke diye
 // hain — 55/55 characters verified typeable, aur common words
 // (गांव, किसान, पानी) already-verified purane data se exact match karte hain।
+//
+// FIX (Dec 2026): har shabd ko asli Hindi paragraph se (do independent Kruti
+// converters + uni2kru se) milaya gaya. 13 jagah typing galtiyan thi — jaise
+// "VkbZfiax" (टाईपिंग, lambi ई), "xyrh;ka" (गलतीयां), "vk/qfud" (आध्ुनिक, 'k' chhoota),
+// "ea=fj;ksa" (मंत्ररियों), "t#j" / "'kq:vkr" (# aur : ulte: रु/रू), ",l,lllh" (extra स),
+// "ca/k" (बांध me ा chhoota), "fgUnh" (हिन्दी — baaki jagah हिंदी), "gSA" (है, jabki है ।
+// ki jagah हैं chahiye). In sab ko theek kar diya gaya taaki koi galat spelling na seekhe.
+// ("eka" = मां jaan-boojh kar waisa hi rakha hai — मां bhi sahi spelling hai.)
 export const KRUTIDEV_PARAGRAPHS = [
   "vke ?kj ikuh [kkuk dke ns'k yksx ckr gkFk fnu jkr le; txg lky cPpk efgyk iq#\"k ljdkj jkT; 'kgj",
   "xkao Ldwy fdrkc i<+uk fy[kuk [ksyuk nkSM+uk ihuk lksuk mBuk cSBuk pyuk vkuk tkuk djuk gksuk nsuk ysuk cksyuk",
@@ -36,14 +46,14 @@ export const KRUTIDEV_PARAGRAPHS = [
   "MkWDVj odhy bathfu;j f'k{kd lSfud iqfyl ulZ O;kikjh dkjhxj etnwj LokLF; f'k{kk fodkl izxfr Lora=rk U;k; lR; izse d#.kk esgur",
   "[kq'kh nq[k dzks/k Mj vk'kk fo'okl lkgl /kS;Z bZekunkjh lQyrk vlQyrk la?k\"kZ thr gkj volj pqukSrh y{; liuk mM+ku rst",
   "Hkkjr ,d egku ns'k gS ;gka vusd Hkk\"kk,a cksyh tkrh gSa fganh jk\"VªHkk\"kk gS ns'k ds yksx feytqy dj jgrs gSa",
-  "f'k{kk thou dk vk/kkj gS i<+kbZ ls balku vkxs c<+rk gS esgur djus okys dks lQyrk t#j feyrh gS",
+  "f'k{kk thou dk vk/kkj gS i<+kbZ ls balku vkxs c<+rk gS esgur djus okys dks lQyrk t:j feyrh gS",
   "LokLF; lcls cM+k /ku gS jkst O;k;ke djuk pkfg, lgh [kkuk [kkvks vkSj [kq'k jgks thou cgqr lqanj gS",
   "fdlku [ksr esa dke djrk gS og vukt mxkrk gS ns'k dk isV Hkjrk gS fdlku gekjs vUunkrk gSa",
   "unh dk ikuh lkQ j[kks isM+ yxkvks i;kZoj.k cpkvks /kjrh gekjh eka gS bldh j{kk djuk gekjk drZO; gS",
-  "ljdkjh ijh{kk dh rS;kjh djks jkst VkbZfiax vH;kl djks lQyrk t#j feysxh y{; fu/kkZfjr djks vkSj esgur djks",
-  "fganh VkbZfiax lh[kuk vklku gS jkst vH;kl djus ls xfr c<+rh gS lVhdrk ij /;ku nks xyfr;ka de djks",
+  "ljdkjh ijh{kk dh rS;kjh djks jkst Vkbfiax vH;kl djks lQyrk t:j feysxh y{; fu/kkZfjr djks vkSj esgur djks",
+  "fganh Vkbfiax lh[kuk vklku gS jkst vH;kl djus ls xfr c<+rh gS lVhdrk ij /;ku nks xyfr;ka de djks",
   "ns'k dh lsok djuk lcls cM+k dke gS bZekunkjh ls dke djks lp cksyks vkSj lgh jkg ij pyks",
-  ",d NksVs ls xkao esa ,d fdlku jgrk FkkA mldk uke jkeyky FkkA og jkst lqcg tYnh mBrk vkSj vius [ksr esa dke djus tkrkA mlds ikl ,d cM+k cSy Fkk ftldk uke eksrh FkkA jkeyky vkSj eksrh feydj [ksr tksrrs] cht cksrs vkSj Qly mxkrsA xkao ds yksx jkeyky dh esgur dh cgqr rkjhQ djrs FksA ,d fnu rst ckfj'k gksus yxh vkSj unh dk ikuh c<+us yxkA iwjk xkao Mj x;k fd dgha ck<+ u vk tk,A jkeyky us lcdks le>k;k vkSj feydj ikuh jksdus ds fy, feV~Vh ds ca/k cuk,A mldh lw>cw> ls iwjk xkao cp x;kA ml fnu ls xkao okys mls viuk vlyh usrk ekuus yxsA",
-  "izkphu le; esa ,d jktk Fkk ftldk uke fodzelsu FkkA og cgqr gh bZekunkj vkSj U;k;fiz; 'kkld FkkA mlds jkT; esa pkjksa rjQ 'kkafr vkSj [kq'kgkyh FkhA ,d ckj mlds jkT; esa Hk;adj lw[kk iM+kA [ksrksa esa ikuh ugha Fkk] ufn;ka lw[k xbZ Fkha vkSj yksx ijs'kku gks x,A jktk us vius ea=fj;ksa dks cqyk;k vkSj iwNk fd bl leL;k dk gy dSls fudkyk tk,A ,d cqf)eku ea=h us lq>ko fn;k fd igkM+ksa ds ikl ,d cM+k rkykc cuk;k tk, rkfd ckfj'k dk ikuh tek gks ldsA jktk us rqjar ;g dke 'kq: djok;kA gtkjksa etnwjksa us fnu jkr esgur djds rkykc cuk;kA tc ckfj'k vkbZ rks lkjk ikuh ml rkykc esa tek gks x;k vkSj iwjs jkT; dks ikuh feyus yxkA iztk jktk dh lw>cw> ls cgqr [kq'k gqbZ vkSj mls /kU;okn nsus yxhA",
-  "vk/qfud le; esa f'k{kk dk egRo cgqr c<+ x;k gSA ljdkjh ijh{kkvksa dh rS;kjh djus okys Nk=ksa ds fy, Vkbfiax ,d t:jh dkS'ky cu x;k gSA pkgs og ,l,lllh gks] jsyos gks ;k gkbZdksVZ dh ijh{kk] gj txg fgUnh Vkbfiax dh xfr vkSj lVhdrk nksuksa t:jh gksrh gSA tks Nk= jkst vH;kl djrs gSa] os /khjs /khjs rst xfr ls lgh Vkbfiax djuk lh[k tkrs gSaA 'kq:vkr esa xyrh;ka gksuk LokHkkfod gS] ysfdu fujarj vH;kl ls ;s xyrh;ka de gksrh tkrh gSaA i<+kbZ ds lkFk gh lkFk Vkbfiax dk vH;kl djus ls le; dh cpr gksrh gS vkSj ijh{kk esa lQyrk feyus dh laHkkouk c<+ tkrh gSA"
+  ",d NksVs ls xkao esa ,d fdlku jgrk FkkA mldk uke jkeyky FkkA og jkst lqcg tYnh mBrk vkSj vius [ksr esa dke djus tkrkA mlds ikl ,d cM+k cSy Fkk ftldk uke eksrh FkkA jkeyky vkSj eksrh feydj [ksr tksrrs] cht cksrs vkSj Qly mxkrsA xkao ds yksx jkeyky dh esgur dh cgqr rkjhQ djrs FksA ,d fnu rst ckfj'k gksus yxh vkSj unh dk ikuh c<+us yxkA iwjk xkao Mj x;k fd dgha ck<+ u vk tk,A jkeyky us lcdks le>k;k vkSj feydj ikuh jksdus ds fy, feV~Vh ds cka/k cuk,A mldh lw>cw> ls iwjk xkao cp x;kA ml fnu ls xkao okys mls viuk vlyh usrk ekuus yxsA",
+  "izkphu le; esa ,d jktk Fkk ftldk uke fodzelsu FkkA og cgqr gh bZekunkj vkSj U;k;fiz; 'kkld FkkA mlds jkT; esa pkjksa rjQ 'kkafr vkSj [kq'kgkyh FkhA ,d ckj mlds jkT; esa Hk;adj lw[kk iM+kA [ksrksa esa ikuh ugha Fkk] ufn;ka lw[k xbZ Fkha vkSj yksx ijs'kku gks x,A jktk us vius eaf=;ksa dks cqyk;k vkSj iwNk fd bl leL;k dk gy dSls fudkyk tk,A ,d cqf)eku ea=h us lq>ko fn;k fd igkM+ksa ds ikl ,d cM+k rkykc cuk;k tk, rkfd ckfj'k dk ikuh tek gks ldsA jktk us rqjar ;g dke 'kq: djok;kA gtkjksa etnwjksa us fnu jkr esgur djds rkykc cuk;kA tc ckfj'k vkbZ rks lkjk ikuh ml rkykc esa tek gks x;k vkSj iwjs jkT; dks ikuh feyus yxkA iztk jktk dh lw>cw> ls cgqr [kq'k gqbZ vkSj mls /kU;okn nsus yxhA",
+  "vk/kqfud le; esa f'k{kk dk egRo cgqr c<+ x;k gSA ljdkjh ijh{kkvksa dh rS;kjh djus okys Nk=ksa ds fy, Vkbfiax ,d t:jh dkS'ky cu x;k gSA pkgs og ,l,llh gks] jsyos gks ;k gkbZdksVZ dh ijh{kk] gj txg fganh Vkbfiax dh xfr vkSj lVhdrk nksuksa t:jh gksrh gSaA tks Nk= jkst vH;kl djrs gSa] os /khjs /khjs rst xfr ls lgh Vkbfiax djuk lh[k tkrs gSaA 'kq#vkr esa xyfr;ka gksuk LokHkkfod gS] ysfdu fujarj vH;kl ls ;s xyfr;ka de gksrh tkrh gSaA i<+kbZ ds lkFk gh lkFk Vkbfiax dk vH;kl djus ls le; dh cpr gksrh gS vkSj ijh{kk esa lQyrk feyus dh laHkkouk c<+ tkrh gSA"
 ];

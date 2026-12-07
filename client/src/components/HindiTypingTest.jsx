@@ -7,7 +7,7 @@ import { resolvePhysicalKey, resolveAltGrKey } from "../engine/physicalKey";
 import { getNextKeyInfo } from "../engine/nextKey";
 import { getNextKrutiKeyInfo } from "../engine/krutiNextKey";
 import { prepareCustomParagraph } from "../engine/customText";
-import { MANGAL_KEYMAP, NUKTA_KEYMAP } from "../layouts/mangal-keymap";
+import { MANGAL_KEYMAP, NUKTA_KEYMAP, MANGAL_ALTGR_SHIFT_KEYMAP } from "../layouts/mangal-keymap";
 import { resolveGailKey, gailLabelInfo, gailApply, gailPlan } from "../layouts/gail-engine";
 import { HINDI_PARAGRAPHS, KRUTIDEV_PARAGRAPHS } from "../lessons/HindiParagraphs";
 import VirtualKeyboard from "./VirtualKeyboard";
@@ -43,7 +43,6 @@ const MODE_LABELS = {
 
 const DEFAULT_MINUTES = 1;
 const MIN_WORDS = 70;
-const WORDS_PER_MINUTE_TARGET = 80; // tez typist ke liye bhi text kam na pade
 const MILESTONE_EVERY = 10; // har itne sahi words par celebration sound
 const COMBO_BREAK_MIN = 5; // itni streak ke baad tootne par "whoomp" sound
 
@@ -72,44 +71,22 @@ const MODE_TRANSITION_STYLE = `
   }
 `;
 
-// Time ke hisaab se kitne words chahiye (1 min = 80 words, 15 min = 1200 words)
-function wordsNeeded(seconds) {
-  return Math.max(MIN_WORDS, Math.ceil((seconds / 60) * WORDS_PER_MINUTE_TARGET));
-}
-
 // transform (optional): har paragraph ko pehle badal deta hai (jaise GAIL ke liye
 // untypeable words hatana). Khaali nikle to wo paragraph chhod diya jata hai.
-// minWords: kam se kam itne words hone chahiye. Paragraphs khatam hone par
-// dobara naye shuffle se chalte rahte hain (lagatar typing ke liye).
-function randomParagraph(source, transform, minWords = MIN_WORDS) {
-  const pieces = [];
-  for (const s of source) {
-    const p = transform ? transform(s) : s;
-    if (p) pieces.push(p);
-  }
-  if (pieces.length === 0) return "";
-
+function randomParagraph(source, transform) {
+  const usedIndexes = new Set();
   let combined = "";
   let wordCount = 0;
-  let last = -1;
 
-  while (wordCount < minWords) {
-    const order = pieces.map((_, i) => i);
-    for (let i = order.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [order[i], order[j]] = [order[j], order[i]];
-    }
-    // naya round pichle round ke aakhri paragraph se shuru na ho
-    if (order.length > 1 && order[0] === last) {
-      [order[0], order[1]] = [order[1], order[0]];
-    }
-    for (const idx of order) {
-      const piece = pieces[idx];
-      combined = combined ? combined + " " + piece : piece;
-      wordCount += piece.split(/\s+/).filter(Boolean).length;
-      last = idx;
-      if (wordCount >= minWords) break;
-    }
+  while (wordCount < MIN_WORDS && usedIndexes.size < source.length) {
+    const idx = Math.floor(Math.random() * source.length);
+    if (usedIndexes.has(idx)) continue;
+    usedIndexes.add(idx);
+
+    const piece = transform ? transform(source[idx]) : source[idx];
+    if (!piece) continue;
+    combined = combined ? combined + " " + piece : piece;
+    wordCount += piece.split(/\s+/).filter(Boolean).length;
   }
 
   return combined;
@@ -138,17 +115,13 @@ function gailFilterText(text) {
   return normGail(text).split(/\s+/).filter(Boolean).filter(gailTypeable).join(" ");
 }
 
-// Random paragraph banata hai, mode aur time ke hisaab se.
-function makeRandomText(activeMode, seconds = DEFAULT_MINUTES * 60) {
-  const minWords = wordsNeeded(seconds);
-  if (activeMode === "krutidev") return randomParagraph(KRUTIDEV_PARAGRAPHS, undefined, minWords);
+// Random paragraph banata hai, mode ke hisaab se.
+function makeRandomText(activeMode) {
+  if (activeMode === "krutidev") return randomParagraph(KRUTIDEV_PARAGRAPHS);
   if (activeMode === "gail") {
-    return (
-      randomParagraph(HINDI_PARAGRAPHS, gailFilterText, minWords) ||
-      normGail(randomParagraph(HINDI_PARAGRAPHS, undefined, minWords))
-    );
+    return randomParagraph(HINDI_PARAGRAPHS, gailFilterText) || normGail(randomParagraph(HINDI_PARAGRAPHS));
   }
-  return randomParagraph(HINDI_PARAGRAPHS, undefined, minWords);
+  return randomParagraph(HINDI_PARAGRAPHS);
 }
 
 // Custom text ko GAIL ke liye taiyaar karta hai: Unicode me badalta hai aur
@@ -201,8 +174,6 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
   const [customNotice, setCustomNotice] = useState(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [comboDisplay, setComboDisplay] = useState(0);
-  // Custom me jo text start kiya tha (Forward button ke liye yaad rakhte hain)
-  const [startedCustomText, setStartedCustomText] = useState(null);
 
   // Header (top-right corner, App.jsx) me Custom / Exam Mode buttons yahin se dikhte hain
   const [headerSlot, setHeaderSlot] = useState(null);
@@ -284,7 +255,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
         const { paragraph } = prepareParagraphFor(activeMode, customText);
         commit(createInitialState(paragraph, durationSeconds * 1000));
       } else {
-        commit(createInitialState(makeRandomText(activeMode, durationSeconds), durationSeconds * 1000));
+        commit(createInitialState(makeRandomText(activeMode), durationSeconds * 1000));
       }
       setNow(Date.now());
     },
@@ -309,10 +280,9 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
     setCustomReady(false);
     setCustomText("");
     setCustomNotice(null);
-    setStartedCustomText(null);
     comboRef.current = 0;
     setComboDisplay(0);
-    commit(createInitialState(makeRandomText(mode, selectedTime), selectedTime * 1000));
+    commit(createInitialState(makeRandomText(mode), selectedTime * 1000));
     setNow(Date.now());
   };
 
@@ -340,34 +310,8 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
     setComboDisplay(0);
     commit(createInitialState(paragraph, selectedTime * 1000));
     setCustomReady(true);
-    setStartedCustomText(customText);
     setNow(Date.now());
   };
-
-  // Custom ka Back button:
-  //  - typing / result se -> wapas text paste screen (text bacha rehta hai)
-  //  - paste screen se   -> wapas normal Time typing
-  const handleCustomBack = () => {
-    if (customReady) {
-      setCustomReady(false);
-      setCustomNotice(null);
-      comboRef.current = 0;
-      setComboDisplay(0);
-      // purani chalti typing band: fresh (not-started) state taaki timer result na dikha de
-      commit(createInitialState(makeRandomText(mode, selectedTime), selectedTime * 1000));
-      setNow(Date.now());
-    } else {
-      handleModeToggle("time");
-    }
-  };
-
-  // Forward: sirf tab jab wapas aaye ho aur text wahi ho jo pehle start kiya tha
-  const canCustomForward =
-    testMode === "custom" &&
-    !customReady &&
-    startedCustomText !== null &&
-    customText === startedCustomText &&
-    customText.trim().length > 0;
 
   const handleDownloadPdf = (stats) => {
     setDownloadingPdf(true);
@@ -397,12 +341,16 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
   };
 
   useEffect(() => {
-    // agla char sahi hai ya nahi — hamesha ref ke taaze state se
+    // agla char sahi hai ya nahi — hamesha ref ke taaza state se
     function playSoundFor(charToAppend) {
       const cur = stateRef.current;
       const word = cur.words[cur.wordIndex] ?? "";
-      const expectedChar = word[cur.typed.length];
-      if (charToAppend === expectedChar) {
+      // Kai keys ek saath KAI characters banati hain (Inscript me Shift+7 = क्ष,
+      // Shift+5 = ज्ञ, Shift+3 = ्र ...). Isliye sirf 1 character nahi dekhte —
+      // "ab tak typed + naya" poora word ke shuru se match hona chahiye (NFC me,
+      // taaki ड़ ek ya do code-points me ho, fark na pade).
+      const nextTyped = (cur.typed + charToAppend).normalize("NFC");
+      if (word.startsWith(nextTyped)) {
         playKeySound();
       } else {
         playWrongSound();
@@ -480,8 +428,10 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
       if (mode === "krutidev") {
         charToAppend = resolvedKey;
       } else if (e.altKey) {
+        // Right Alt (AltGr) layer — Shift ke saath alag layer (official INSCRIPT)
         const base = resolveAltGrKey(e);
-        charToAppend = base ? NUKTA_KEYMAP[base] : null;
+        const layer = e.shiftKey ? MANGAL_ALTGR_SHIFT_KEYMAP : NUKTA_KEYMAP;
+        charToAppend = base ? layer[base] ?? null : null;
       } else {
         charToAppend = MANGAL_KEYMAP[resolvedKey];
       }
@@ -555,30 +505,6 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
       )
     : null;
 
-  // ── Custom ka Back / Forward bar ──
-  const customNavBar = (
-    <div className="flex items-center gap-2 w-full">
-      <button
-        onClick={handleCustomBack}
-        className={`btn-hover shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${t.btn}`}
-        title={customReady ? "Text badalne ke liye wapas" : "Normal typing par wapas"}
-      >
-        ← Back
-      </button>
-      <p className={`flex-1 text-center text-xs ${t.textMuted}`}>
-        Custom › {customReady ? "Typing" : "Paste text"}
-      </p>
-      <button
-        onClick={handleStartCustom}
-        disabled={!canCustomForward}
-        className={`btn-hover shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${t.btn}`}
-        title="Aage jao"
-      >
-        Forward →
-      </button>
-    </div>
-  );
-
   if (showExam) {
     return (
       <>
@@ -598,7 +524,6 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
       <>
         {headerButtons}
         <div className="flex flex-col items-center gap-6 max-w-2xl mx-auto w-full py-8">
-          {testMode === "custom" && customNavBar}
           <div className="text-center">
             <p className={`text-[clamp(3rem,10vw,6rem)] font-bold tabular-nums ${t.textNormal}`}>{stats.cpm}</p>
             <p className={`text-xs uppercase tracking-widest mt-2 ${t.textMuted}`}>Characters Per Minute</p>
@@ -754,10 +679,6 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
           </div>
         )}
       </div>
-
-      {testMode === "custom" && (
-        <div className="mt-6 w-full max-w-2xl mx-auto">{customNavBar}</div>
-      )}
 
       {/* ── VARIABLE-HEIGHT SECTION BELOW ──
           key={testMode + customReady} forces React to remount this block on every

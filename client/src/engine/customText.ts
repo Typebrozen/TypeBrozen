@@ -5,12 +5,13 @@
 // zaroorat padne par convert karte hain, mode kabhi khud
 // nahi badalte.
 //
-// NOTE: Krutidev ke "typeable" check ab naye Alt+numpad system
-// (krutidev-altcodes.ts, 46 characters) se hota hai — purana
-// AltGr+letter wala KRUTI_EXTENDED_KEYMAP (sirf ~13 characters)
-// yahan se hata diya gaya hai, kyunki asli typing ab us se nahi
-// balki Alt+numpad se hoti hai. Ye sync mismatch hi custom-text
-// words ke galat "untypeable" maan kar skip hone ki wajah thi.
+// NOTE: Krutidev ke "typeable" check ke liye krutidev-altcodes.ts
+// (Alt+numpad characters) use hota hai — purana AltGr+letter wala
+// KRUTI_EXTENDED_KEYMAP yahan se hata diya gaya hai.
+//
+// Mangal (Inscript): shabd NFC me badal kar check hota hai (ड़ ढ़ jaise nukta
+// akshar paste me ek ya do code-points ho sakte hain), aur typeable ka matlab
+// hai "asli Inscript keys (normal / Shift / Right Alt) se ban sakta hai".
 // ======================================================
 
 import { MANGAL_KEYMAP, NUKTA_KEYMAP } from "../layouts/mangal-keymap";
@@ -26,22 +27,22 @@ export function detectHindiFormat(text: string): "mangal" | "krutidev" {
   return DEVANAGARI_RANGE.test(text) ? "mangal" : "krutidev";
 }
 
-function isMangalWordTypeable(word: string): boolean {
+function isMangalWordTypeable(rawWord: string): boolean {
+  const word = rawWord.normalize("NFC");
   let typed = "";
   let guard = 0;
   while (typed.length < word.length) {
     guard++;
-    if (guard > 50) return false;
+    if (guard > 60) return false;
     const hint = getNextKeyInfo(word.slice(typed.length));
     if (!hint) return false;
-    
-    // Updated line to fix TypeScript index signature warning
+
     const appended = hint.altGr
       ? (NUKTA_KEYMAP as Record<string, string>)[hint.label]
       : (MANGAL_KEYMAP as Record<string, string>)[hint.label];
-      
+
     if (appended === undefined) return false;
-    typed += appended;
+    typed = (typed + appended).normalize("NFC");
   }
   return typed === word;
 }
@@ -88,6 +89,7 @@ export function prepareCustomParagraph(
   } else if (targetMode === "mangal" && pastedFormat === "krutidev") {
     finalText = kru2uni(text);
   }
+  if (targetMode === "mangal") finalText = finalText.normalize("NFC");
 
   const isTypeable = targetMode === "krutidev" ? isKrutiWordTypeable : isMangalWordTypeable;
   const words = finalText.split(/\s+/).filter(Boolean);

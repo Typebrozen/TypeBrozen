@@ -74,7 +74,7 @@ function widthCss(u) {
 
 // akeli matra / halant / nukta ke aage ◌ taaki saaf dikhe
 function withDottedCircle(g) {
-  return /^[\u0900-\u0903\u093A-\u094F]/.test(g) ? "\u25CC" + g : g;
+  return /^[\u0900-\u0903\u093A-\u094F\u0951-\u0957\u0962\u0963]/.test(g) ? "\u25CC" + g : g;
 }
 
 // mode: "mangal" | "krutidev" | "gail" | "gailu"
@@ -222,7 +222,7 @@ export default function VirtualKeyboard({ nextKey, mode = "mangal", theme, theme
               const shiftLabel = getShiftedLabel(base);
               const baseGlyph = showAltLayer ? altGlyphFor(base, false) : glyphFor(base);
               const shiftGlyph = showAltLayer ? altGlyphFor(base, true) : glyphFor(shiftLabel);
-              const nuktaGlyph = mode === "mangal" ? NUKTA_KEYMAP[base] : null;
+              const nuktaGlyph = mode === "mangal" && NUKTA_KEYMAP[base] ? withDottedCircle(NUKTA_KEYMAP[base]) : null;
 
               let isActiveBase;
               let isActiveShift;

@@ -10,7 +10,7 @@ import {
   computeStats,
 } from "../engine/engine";
 import { resolvePhysicalKey, resolveAltGrKey } from "../engine/physicalKey";
-import { MANGAL_KEYMAP, NUKTA_KEYMAP } from "../layouts/mangal-keymap";
+import { MANGAL_KEYMAP, NUKTA_KEYMAP, MANGAL_ALTGR_SHIFT_KEYMAP } from "../layouts/mangal-keymap";
 import { resolveGailKey, gailApply, gailPlan } from "../layouts/gail-engine";
 import { EXAM_CONFIGS } from "../lessons/examConfig";
 import { resolveChapters } from "../lessons/contentResolver";
@@ -261,8 +261,10 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
       if (isRawGlyphLayout(activeLayout)) {
         charToAppend = resolvePhysicalKey(e);
       } else if (e.altKey) {
+        // Right Alt (AltGr) layer — Shift ke saath alag layer (official INSCRIPT)
         const base = resolveAltGrKey(e);
-        charToAppend = base ? NUKTA_KEYMAP[base] : null;
+        const layer = e.shiftKey ? MANGAL_ALTGR_SHIFT_KEYMAP : NUKTA_KEYMAP;
+        charToAppend = base ? layer[base] ?? null : null;
       } else {
         const resolvedKey = resolvePhysicalKey(e);
         charToAppend = resolvedKey ? MANGAL_KEYMAP[resolvedKey] : null;
