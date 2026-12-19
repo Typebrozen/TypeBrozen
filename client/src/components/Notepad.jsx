@@ -8,6 +8,10 @@ import VirtualKeyboard from "./VirtualKeyboard";
 // ======================================================
 // Notepad — khali page par seedha typing (koi passage nahi)
 // User layout chunta hai: Mangal (InScript) / Remington GAIL / Kruti Dev 010
+//
+// Upar do tabs: "Notepad" (ye screen) aur "Custom Typing" (apna text paste
+// karke practice). Custom Typing tab onCustom prop se HindiTypingTest ko
+// bolta hai ki custom screen kholo.
 // ======================================================
 
 const STORAGE_KEY = "typehanuman-notepad-v1";
@@ -90,7 +94,7 @@ function downloadTxt(str) {
   URL.revokeObjectURL(url);
 }
 
-export default function Notepad({ onExit, theme, themeStyles: t }) {
+export default function Notepad({ onExit, onCustom, theme, themeStyles: t }) {
   const savedRef = useRef(null);
   if (savedRef.current === null) savedRef.current = loadSaved();
 
@@ -290,6 +294,25 @@ export default function Notepad({ onExit, theme, themeStyles: t }) {
         <p className={`flex-1 text-center text-sm font-medium ${t.textNormal}`}>📝 Notepad</p>
         <span className="shrink-0 w-[96px]" />
       </div>
+
+      {/* ── Tabs: Notepad | Custom Typing (Custom tab tabhi dikhta hai jab onCustom diya ho) ── */}
+      {onCustom && (
+        <div className="flex justify-center gap-2 flex-wrap">
+          <button
+            onMouseDown={noFocusSteal}
+            className={`px-5 py-1.5 rounded-lg text-sm font-medium transition-all ${t.glassButtonActive} ${t.textNormal}`}
+          >
+            📝 Notepad
+          </button>
+          <button
+            onMouseDown={noFocusSteal}
+            onClick={onCustom}
+            className={`px-5 py-1.5 rounded-lg text-sm font-medium transition-all ${t.glassButton} ${t.textMuted}`}
+          >
+            ⌨ Custom Typing
+          </button>
+        </div>
+      )}
 
       {/* ── Layout chunao ── */}
       <div className="flex justify-center gap-2 flex-wrap">

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useLayoutEffect, useState, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { createInitialState, appendChar, setTyped, backspace, commitWord, checkTimeout, computeStats } from "../engine/engine";
 import { toGraphemeSpans } from "../engine/graphemes";
@@ -42,6 +42,15 @@ const MODE_LABELS = {
   krutidev: "Krutidev 010",
 };
 
+// Layout switch par kaun sa font ready hona chahiye (button ka loading animation isi ka intezaar karta hai)
+const FONT_PROBES = {
+  mangal: ["24px 'Noto Sans Devanagari'", "क"],
+  gail: ["24px 'Noto Sans Devanagari'", "क"],
+  krutidev: ["24px 'Kruti Dev 010'", "ABC"],
+};
+
+const MIN_BAR_MS = 300; // animation kam se kam itni der dikhe, taaki flash na lage
+
 const DEFAULT_MINUTES = 1;
 const MIN_WORDS = 70;
 const MILESTONE_EVERY = 10; // har itne sahi words par celebration sound
@@ -71,6 +80,64 @@ const MODE_TRANSITION_STYLE = `
     animation: comboPop 0.25s ease-out both;
   }
 `;
+
+// ── Button ke andar loading animation ──
+// Button par `relative overflow-hidden` hona zaroori hai. Koi extra jagah nahi leta.
+// phase: "idle" | "loading" | "done" | "fade"
+// Animation `transform` se chalta hai, isliye bhaari kaam ke beech bhi smooth rehta hai.
+function ButtonProgress({ phase }) {
+  const scale = phase === "idle" ? 0 : phase === "loading" ? 0.9 : 1;
+  const transition =
+    phase === "loading"
+      ? "transform 2.5s cubic-bezier(0.08, 0.6, 0.2, 1)"
+      : phase === "done"
+      ? "transform 0.2s ease-out"
+      : "none";
+  const visible = phase === "loading" || phase === "done";
+
+  const common = {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    transformOrigin: "left center",
+    transform: `scaleX(${scale})`,
+    transition,
+    willChange: "transform",
+  };
+
+  return (
+    <span
+      aria-hidden="true"
+      style={{
+        position: "absolute",
+        inset: 0,
+        pointerEvents: "none",
+        opacity: visible ? 1 : 0,
+        transition: "opacity 0.25s ease",
+      }}
+    >
+      {/* halka orange fill poore button me */}
+      <span
+        style={{
+          ...common,
+          top: 0,
+          bottom: 0,
+          background: "linear-gradient(90deg, rgba(245,158,11,0.35), rgba(249,115,22,0.35))",
+        }}
+      />
+      {/* neeche patli chamakti line */}
+      <span
+        style={{
+          ...common,
+          bottom: 0,
+          height: 3,
+          background: "linear-gradient(90deg, #f59e0b, #f97316, #ef4444)",
+          boxShadow: "0 0 8px rgba(249, 115, 22, 0.8)",
+        }}
+      />
+    </span>
+  );
+}
 
 // transform (optional): har paragraph ko pehle badal deta hai (jaise GAIL ke liye
 // untypeable words hatana). Khaali nikle to wo paragraph chhod diya jata hai.
@@ -172,11 +239,83 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [comboDisplay, setComboDisplay] = useState(0);
 
-  // Header (top-right corner, App.jsx) me Notepad / Custom / Exam Mode buttons yahin se dikhte hain
+  // Layout switch loading animation (jis button par click hua, usi par dikhta hai)
+  const [loadPhase, setLoadPhase] = useState("idle"); // "idle" | "loading" | "done" | "fade"
+  const [loadingMode, setLoadingMode] = useState(null); // kaun sa layout button load ho raha hai
+  const switchTokenRef = useRef(0);
+  const switchTimersRef = useRef([]);
+
+  // Layout badalne par smooth fade-slide ke liye (bina remount ke)
+  const typingSectionRef = useRef(null);
+  const prevModeRef = useRef("mangal");
+
+  // Component hatne par pending timers saaf
+  useEffect(() => {
+    return () => {
+      switchTimersRef.current.forEach(clearTimeout);
+      switchTimersRef.current = [];
+    };
+  }, []);
+
+  // Header (top-right corner, App.jsx) me Notepad / Exam Mode buttons yahin se dikhte hain
   const [headerSlot, setHeaderSlot] = useState(null);
   useEffect(() => {
     setHeaderSlot(document.getElementById("header-actions-slot"));
   }, []);
+
+  // ── Layout switch ko smooth banane ke liye (lag fix) ──
+  // 1) Dono fonts pehle se load kar lo, taaki switch par pehli baar download na ho.
+  useEffect(() => {
+    if (typeof document === "undefined" || !document.fonts || !document.fonts.load) return;
+    document.fonts.load("24px 'Kruti Dev 010'", "ABC").catch(() => {});
+    document.fonts.load("24px 'Noto Sans Devanagari'", "क").catch(() => {});
+  }, []);
+
+  // 2) GAIL ka "kaun sa word type ho sakta hai" cache page khulne ke baad
+  //    background me chhote-chhote hisson me garam kar do, taaki GAIL par
+  //    pehli baar jaate waqt click par bhaari ginti na ho.
+  useEffect(() => {
+    let cancelled = false;
+    let i = 0;
+    const CHUNK = 5;
+    const step = () => {
+      if (cancelled) return;
+      const end = Math.min(i + CHUNK, HINDI_PARAGRAPHS.length);
+      for (; i < end; i++) gailFilterText(HINDI_PARAGRAPHS[i]);
+      if (i < HINDI_PARAGRAPHS.length) setTimeout(step, 50);
+    };
+    const startId = setTimeout(step, 1500);
+    return () => {
+      cancelled = true;
+      clearTimeout(startId);
+    };
+  }, []);
+
+  // 3) Layout badalte hi (screen par dikhne se PEHLE) naya passage + keyboard
+  //    halke fade-slide ke saath aaye. Ye browser ka apna animation hai (GPU par),
+  //    kuch dobara banta nahi, isliye choppy nahi hota.
+  useLayoutEffect(() => {
+    if (prevModeRef.current === mode) return;
+    prevModeRef.current = mode;
+
+    const el = typingSectionRef.current;
+    if (!el || typeof el.animate !== "function") return;
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+
+    el.animate(
+      [
+        { opacity: 0.25, transform: "translateY(10px)" },
+        { opacity: 1, transform: "translateY(0)" },
+      ],
+      { duration: 320, easing: "ease-out" }
+    );
+  }, [mode]);
 
   const [state, setState] = useState(() =>
     createInitialState(randomParagraph(HINDI_PARAGRAPHS), DEFAULT_MINUTES * 60 * 1000)
@@ -263,9 +402,67 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
     reset(seconds);
   };
 
+  // Layout badalna — button ke andar loading animation ke saath.
+  // 1) button me animation turant shuru  2) bhaari kaam (mode + naya paragraph) uske baad
+  // 3) font ready + screen par aa jaye tab animation 100% hokar gayab.
   const handleSelectMode = (newMode) => {
-    setMode(newMode);
-    reset(selectedTime, newMode);
+    // Wahi layout dobara dabane par bas naya paragraph, animation ki zaroorat nahi
+    if (newMode === mode) {
+      reset(selectedTime, newMode);
+      return;
+    }
+
+    const token = ++switchTokenRef.current;
+    switchTimersRef.current.forEach(clearTimeout);
+    switchTimersRef.current = [];
+    const later = (fn, ms) => {
+      const id = setTimeout(fn, ms);
+      switchTimersRef.current.push(id);
+    };
+    const isStale = () => token !== switchTokenRef.current;
+
+    const startedAt = Date.now();
+    setLoadingMode(newMode);
+    setLoadPhase("loading");
+
+    // Animation ko pehle paint hone do, phir bhaari kaam shuru
+    requestAnimationFrame(() =>
+      later(() => {
+        if (isStale()) return;
+
+        setMode(newMode);
+        reset(selectedTime, newMode);
+
+        const probe = FONT_PROBES[newMode];
+        const fontReady =
+          typeof document !== "undefined" && document.fonts && document.fonts.load
+            ? document.fonts.load(probe[0], probe[1]).catch(() => {})
+            : Promise.resolve();
+
+        fontReady.then(() => {
+          // 2 frame ruko taaki naya passage + keyboard screen par paint ho chuke hon
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              if (isStale()) return;
+              const wait = Math.max(0, MIN_BAR_MS - (Date.now() - startedAt));
+              later(() => {
+                if (isStale()) return;
+                setLoadPhase("done");
+                later(() => {
+                  if (isStale()) return;
+                  setLoadPhase("fade");
+                  later(() => {
+                    if (isStale()) return;
+                    setLoadPhase("idle");
+                    setLoadingMode(null);
+                  }, 300);
+                }, 250);
+              }, wait);
+            })
+          );
+        });
+      }, 40)
+    );
   };
 
   // Time <-> Custom badalna. Hamesha naya random paragraph banta hai
@@ -281,25 +478,45 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
     setNow(Date.now());
   };
 
-  // Header ka "Custom" button: dabane par Custom khulta hai, dobara dabane par wapas normal Time typing
-  const handleCustomClick = () => {
-    if (showExam || showNotepad) {
+  // ── Notepad + Custom ek hi button me ──
+  // Header ka Notepad button:
+  //   Exam khula ho      -> Exam band, Notepad khulo
+  //   Notepad khula ho   -> band, normal Time typing par wapas
+  //   Custom khula ho    -> band, normal Time typing par wapas
+  //   warna              -> Notepad khulo
+  const handleNotepadClick = () => {
+    if (showExam) {
       setShowExam(false);
-      setShowNotepad(false);
-      handleModeToggle("custom");
+      setShowNotepad(true);
       return;
     }
-    handleModeToggle(testMode === "custom" ? "time" : "custom");
+    if (showNotepad) {
+      setShowNotepad(false);
+      return;
+    }
+    if (testMode === "custom") {
+      handleModeToggle("time");
+      return;
+    }
+    setShowNotepad(true);
+  };
+
+  // Notepad ke andar "Custom Typing" tab: Notepad band, Custom paste screen khulo
+  const openCustomFromNotepad = () => {
+    setShowNotepad(false);
+    setShowExam(false);
+    handleModeToggle("custom");
+  };
+
+  // Custom screen ke "Notepad" tab: Custom band, Notepad khulo
+  const openNotepadFromCustom = () => {
+    handleModeToggle("time");
+    setShowNotepad(true);
   };
 
   const handleExamClick = () => {
     setShowNotepad(false);
     setShowExam((v) => !v);
-  };
-
-  const handleNotepadClick = () => {
-    setShowExam(false);
-    setShowNotepad((v) => !v);
   };
 
   const handleStartCustom = () => {
@@ -491,6 +708,9 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
       ? "'Kruti Dev 010', sans-serif"
       : "'Noto Sans Devanagari', 'Mangal', 'Arial Unicode MS', sans-serif";
 
+  // Notepad button tab active dikhega jab Notepad ya Custom (dono) khule ho
+  const notepadActive = showNotepad || (!showExam && testMode === "custom");
+
   // ── Header buttons (top-right corner) ──
   const headerButtons = headerSlot
     ? createPortal(
@@ -498,18 +718,10 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
           <button
             onClick={handleNotepadClick}
             className={`btn-hover px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
-              showNotepad ? t.activebtn : t.btn
+              notepadActive ? t.activebtn : t.btn
             }`}
           >
             Notepad
-          </button>
-          <button
-            onClick={handleCustomClick}
-            className={`btn-hover px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
-              !showExam && !showNotepad && testMode === "custom" ? t.activebtn : t.btn
-            }`}
-          >
-            Custom
           </button>
           <button
             onClick={handleExamClick}
@@ -542,7 +754,12 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
         {headerButtons}
         <div className="mode-fade-in">
           <style>{MODE_TRANSITION_STYLE}</style>
-          <Notepad onExit={() => setShowNotepad(false)} theme={theme} themeStyles={t} />
+          <Notepad
+            onExit={() => setShowNotepad(false)}
+            onCustom={openCustomFromNotepad}
+            theme={theme}
+            themeStyles={t}
+          />
         </div>
       </>
     );
@@ -665,30 +882,51 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
 
       {/* ── PINNED TOP SECTION: keyboard layout selector ── */}
       <div className="flex flex-col gap-6">
+        {/* Custom screen par bhi Notepad | Custom Typing tabs (Notepad jaisa hi) */}
+        {testMode === "custom" && (
+          <div className="flex justify-center gap-2 flex-wrap">
+            <button
+              onClick={openNotepadFromCustom}
+              className={`px-5 py-1.5 rounded-lg text-sm font-medium transition-all ${t.glassButton} ${t.textMuted}`}
+            >
+              📝 Notepad
+            </button>
+            <button
+              className={`px-5 py-1.5 rounded-lg text-sm font-medium transition-all ${t.glassButtonActive} ${t.textNormal}`}
+            >
+              ⌨ Custom Typing
+            </button>
+          </div>
+        )}
+
+        {/* Layout buttons — loading animation seedha button ke andar chalta hai */}
         <div className="flex justify-center gap-2 flex-wrap">
           <button
             onClick={() => handleSelectMode("mangal")}
-            className={`px-4 py-1.5 rounded-lg text-sm transition-all ${
+            className={`relative overflow-hidden px-4 py-1.5 rounded-lg text-sm transition-all ${
               mode === "mangal" ? `${t.glassButtonActive} ${t.textNormal}` : `${t.glassButton} ${t.textMuted}`
             }`}
           >
             Mangal (InScript)
+            <ButtonProgress phase={loadingMode === "mangal" ? loadPhase : "idle"} />
           </button>
           <button
             onClick={() => handleSelectMode("gail")}
-            className={`px-4 py-1.5 rounded-lg text-sm transition-all ${
+            className={`relative overflow-hidden px-4 py-1.5 rounded-lg text-sm transition-all ${
               mode === "gail" ? `${t.glassButtonActive} ${t.textNormal}` : `${t.glassButton} ${t.textMuted}`
             }`}
           >
             Mangal (Remington GAIL)
+            <ButtonProgress phase={loadingMode === "gail" ? loadPhase : "idle"} />
           </button>
           <button
             onClick={() => handleSelectMode("krutidev")}
-            className={`px-4 py-1.5 rounded-lg text-sm transition-all ${
+            className={`relative overflow-hidden px-4 py-1.5 rounded-lg text-sm transition-all ${
               mode === "krutidev" ? `${t.glassButtonActive} ${t.textNormal}` : `${t.glassButton} ${t.textMuted}`
             }`}
           >
             Krutidev 010
+            <ButtonProgress phase={loadingMode === "krutidev" ? loadPhase : "idle"} />
           </button>
         </div>
 
@@ -709,9 +947,13 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
         )}
       </div>
 
-      {/* ── VARIABLE-HEIGHT SECTION BELOW ── */}
+      {/* ── VARIABLE-HEIGHT SECTION BELOW ──
+          NOTE: key me `mode` jaan-boojhkar nahi hai (remount hi lag tha).
+          Layout badalne par fade-slide `typingSectionRef` se browser animation (element.animate)
+          ke zariye chalta hai — upar useLayoutEffect dekho. */}
       <div
-        key={`${testMode}-${customReady}-${mode}`}
+        ref={typingSectionRef}
+        key={`${testMode}-${customReady}`}
         className="mode-fade-in flex flex-col gap-6 mt-6 lg:flex-1 lg:justify-center"
       >
         {testMode === "custom" && !customReady && (
