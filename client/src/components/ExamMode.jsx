@@ -8,6 +8,7 @@ import {
   commitWord,
   checkTimeout,
   computeStats,
+  computeSscStats,
 } from "../engine/engine";
 import { resolvePhysicalKey, resolveAltGrKey } from "../engine/physicalKey";
 import { MANGAL_KEYMAP, NUKTA_KEYMAP, MANGAL_ALTGR_SHIFT_KEYMAP } from "../layouts/mangal-keymap";
@@ -33,9 +34,7 @@ const ROOT_ENTRY = { examKey: null, layout: null, chapterIndex: null };
 // GAIL ka "pending ि" marker (gail-engine.ts me PENDING_I) — screen par nahi dikhana chahiye
 const PENDING_MARK = /\uE000/g;
 
-// Sirf "krutidev" raw Kruti-Dev keys use karta hai (target text uni2kru se
-// convert hota hai contentResolver mein). "inscript" aur "gail" dono seedha
-// Unicode type karte hain — GAIL ka apna engine hai (layouts/gail-engine).
+// Sirf "krutidev" raw Kruti-Dev keys use karta hai.
 function isRawGlyphLayout(layout) {
   return layout === "krutidev";
 }
@@ -45,8 +44,6 @@ function normGail(s) {
   return s.normalize("NFC");
 }
 
-// GAIL ke liye chapter text: NFC me, aur sirf wahi words jo GAIL se type ho sakte hain
-// (normal + Shift + Right Alt) — taaki exam me koi aisa word na aaye jo type hi na ho paye.
 const gailTypeableCache = new Map();
 function gailTypeable(word) {
   if (!gailTypeableCache.has(word)) gailTypeableCache.set(word, gailPlan(word, "", true) !== null);
@@ -80,8 +77,6 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
   const [now, setNow] = useState(() => Date.now());
 
   // ── Navigation history (browser jaisa Back / Forward) ──
-  // Har naya step (exam -> layout -> chapter) yahan add hota hai.
-  // history[pos] = abhi jo screen khuli hai.
   const [history, setHistory] = useState([ROOT_ENTRY]);
   const [pos, setPos] = useState(0);
 
@@ -156,7 +151,6 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
     if (nextState) setNow(Date.now());
   };
 
-  // Naya step aage badhna (history me add hota hai, aage ki purani history hat jati hai)
   const pushNav = (entry) => {
     setHistory((h) => [...h.slice(0, pos + 1), entry]);
     setPos(pos + 1);
@@ -165,7 +159,6 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
 
   const canForward = pos < history.length - 1;
 
-  // ← Back: ek step peeche. Pehli screen par ho to Exam Mode se bahar nikal jata hai.
   const goBack = () => {
     if (pos === 0) {
       if (onExit) onExit();
@@ -175,14 +168,12 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
     applyNav(history[pos - 1]);
   };
 
-  // Forward →: jahan se peeche aaye the wahan wapas
   const goForward = () => {
     if (!canForward) return;
     setPos(pos + 1);
     applyNav(history[pos + 1]);
   };
 
-  // Breadcrumb par click: seedha us level par jao
   const jumpTo = (i) => {
     if (i === pos) return;
     setPos(i);
@@ -229,7 +220,6 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
       e.preventDefault();
 
       if (e.code === "Space") {
-        // (khaali Space ko engine ka commitWord khud ignore karta hai)
         setState((prev) => commitWord(prev));
         setNow(Date.now());
         return;
@@ -237,8 +227,6 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
 
       if (e.code === "Backspace") {
         if (config.backspaceMode === "none") return;
-        // Faisla taaza state (prev) par — purane closure par nahi, taaki tez typing me
-        // Backspace galti se pichla word na khol de.
         setState((prev) =>
           prev.typed.length > 0
             ? backspace(prev)
@@ -248,7 +236,6 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
       }
 
       // ── Remington GAIL: key -> seedha Unicode (gail-engine) ──
-      // Normal, Shift, Right Alt (AltGr) aur Right Alt+Shift — sab yahin se.
       if (activeLayout === "gail") {
         const gailKey = resolveGailKey(e);
         if (!gailKey) return;
@@ -264,7 +251,6 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
       if (isRawGlyphLayout(activeLayout)) {
         charToAppend = resolvePhysicalKey(e);
       } else if (e.altKey) {
-        // Right Alt (AltGr) layer — Shift ke saath alag layer (official INSCRIPT)
         const base = resolveAltGrKey(e);
         const layer = e.shiftKey ? MANGAL_ALTGR_SHIFT_KEYMAP : NUKTA_KEYMAP;
         charToAppend = base ? layer[base] ?? null : null;
@@ -311,7 +297,6 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
     : "'Noto Sans Devanagari', 'Mangal', 'Arial Unicode MS', sans-serif";
 
   // ── Back / Forward bar (har screen ke upar) ──
-  // history ka har entry ek breadcrumb banta hai: Exam Mode › SSC › Mangal › Chapter
   const crumbs = history.slice(0, pos + 1).map((entry, i) => {
     if (i === 0) return { label: "Exam Mode" };
     if (entry.chapterIndex !== null) {
@@ -450,8 +435,18 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
 
   // ── SCREEN 4: Result ──
   if (state.finished) {
-    const stats = computeStats(state, elapsedMs);
-    const netScore = config.scoreMethod === "rsmssb" ? stats.netWpmRSMSSB : stats.netWpmSSC;
+    const isSsc = config.scoreMethod === "ssc";
+    const scoredMs = Math.min(elapsedMs, state.durationMs);
+
+    // SSC jaisa (shabd ke hisaab se) hisaab — "ssc" wale sab exams ke liye
+    const ssc = isSsc ? computeSscStats(state, scoredMs) : null;
+    // RSMSSB wala purana hisaab
+    const old = !isSsc ? computeStats(state, elapsedMs) : null;
+
+    const netScore = isSsc ? ssc.netWpm : old.netWpmRSMSSB;
+    const grossScore = isSsc ? ssc.grossWpm : old.grossWpm;
+    const mistakes = isSsc ? ssc.fullMistakes : old.incorrectWords;
+    const rule = config.passRule;
 
     return (
       <div className="flex flex-col items-center gap-6 max-w-2xl mx-auto w-full py-8">
@@ -465,18 +460,38 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
         </div>
         <div className="flex gap-6 flex-wrap justify-center">
           <div className={`text-center p-6 ${t.glassCard}`}>
-            <p className={`text-3xl font-bold ${t.textNormal}`}>{stats.grossWpm}</p>
+            <p className={`text-3xl font-bold ${t.textNormal}`}>{grossScore}</p>
             <p className={`text-xs uppercase ${t.textMuted} mt-1`}>Gross WPM</p>
           </div>
           <div className={`text-center p-6 ${t.glassCard}`}>
-            <p className={`text-3xl font-bold ${t.textNormal}`}>{stats.accuracy}%</p>
-            <p className={`text-xs uppercase ${t.textMuted} mt-1`}>Accuracy</p>
+            <p className={`text-3xl font-bold ${t.incorrect}`}>{mistakes}</p>
+            <p className={`text-xs uppercase ${t.textMuted} mt-1`}>Full Mistakes</p>
           </div>
-          <div className={`text-center p-6 ${t.glassCard}`}>
-            <p className={`text-3xl font-bold ${t.incorrect}`}>{stats.incorrectWords}</p>
-            <p className={`text-xs uppercase ${t.textMuted} mt-1`}>Wrong Words</p>
-          </div>
+          {isSsc && (
+            <div className={`text-center p-6 ${t.glassCard}`}>
+              <p className={`text-3xl font-bold ${t.textNormal}`}>{ssc.errorPercent}%</p>
+              <p className={`text-xs uppercase ${t.textMuted} mt-1`}>Error %</p>
+            </div>
+          )}
         </div>
+
+        {isSsc && rule && (
+          <div className={`w-full max-w-md p-4 text-center ${t.glassCard}`}>
+            <p className={`text-xs uppercase tracking-wider ${t.textMuted} mb-2`}>
+              {config.label} ka qualifying standard
+            </p>
+            <p className={`text-sm ${ssc.netWpm >= rule.minNetWpm ? t.correct : t.incorrect}`}>
+              {ssc.netWpm >= rule.minNetWpm ? "✓" : "✗"} Speed: {ssc.netWpm} / {rule.minNetWpm} WPM
+            </p>
+            <p className={`text-sm mt-1 ${ssc.errorPercent <= rule.maxErrorPercentUR ? t.correct : t.incorrect}`}>
+              {ssc.errorPercent <= rule.maxErrorPercentUR ? "✓" : "✗"} Error {ssc.errorPercent}% (UR ke liye max {rule.maxErrorPercentUR}%)
+            </p>
+            <p className={`text-sm mt-1 ${ssc.errorPercent <= rule.maxErrorPercentOther ? t.correct : t.incorrect}`}>
+              {ssc.errorPercent <= rule.maxErrorPercentOther ? "✓" : "✗"} Error {ssc.errorPercent}% (baaki categories ke liye max {rule.maxErrorPercentOther}%)
+            </p>
+          </div>
+        )}
+
         <p className={`text-xs ${t.textMuted} text-center max-w-md`}>
           Exact threshold apni exam ki official notification mein check karo — ye score sirf practice ke liye hai.
         </p>
@@ -503,8 +518,8 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
     );
   }
 
-  // "आपकी टाइपिंग" me wahi dikhna chahiye jo user ne SACH me type kiya (galtiyan bhi),
-  // na ki passage ke sahi shabd. GAIL ka pending-ि marker yahan se hata dete hain.
+  // "आपकी टाइपिंग" me wahi dikhna chahiye jo user ne SACH me type kiya (galtiyan bhi).
+  // GAIL ka pending-ि marker yahan se hata dete hain.
   const typedSoFar = (
     state.typedHistory.slice(0, state.wordIndex).map((w) => w ?? "").join(" ") +
     (state.wordIndex > 0 ? " " : "") +

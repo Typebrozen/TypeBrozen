@@ -12,8 +12,6 @@ function norm(s: string): string {
 }
 
 // Do strings ke beech kitne characters ka fark hai (insert / delete / badlav).
-// Pehle ka position-by-position compare ek matra choot jane par baaki sab
-// characters ko galat gin leta tha.
 function editDistance(a: string, b: string): number {
   const x = Array.from(a);
   const y = Array.from(b);
@@ -56,9 +54,6 @@ export function appendChar(state: EngineState, char: string): EngineState {
 }
 
 // GAIL mode ke liye: poora current-word ka typed text replace karta hai
-// (single-char append kaafi nahi hai kyunki Kruti Dev-style raw input
-// ko Unicode mein convert karne par pura word badal sakta hai — jaise
-// "ks" ek saath milke ek matra banata hai).
 export function setTyped(state: EngineState, newTyped: string): EngineState {
   if (state.finished) return state;
   const startTime = state.startTime ?? Date.now();
@@ -72,11 +67,7 @@ export function backspace(state: EngineState): EngineState {
 }
 
 // ── Hybrid backspace: pichla COMMITTED word wapas kholna ──
-// Sirf tab kaam karta hai jab current word ka typed text khaali ho
-// (matlab user abhi shuruaat mein hai) aur exam ka backspaceMode
-// isse allow karta ho. maxWordsBack:
-//   0         -> kabhi reopen nahi hoga ("currentWordOnly" mode
-//                isi function ko kabhi call hi nahi karega)
+//   0         -> kabhi reopen nahi hoga
 //   1         -> sirf ek pichla word ("currentPlusOneWord")
 //   Infinity  -> jitna chaho piche jao ("full")
 export function reopenPreviousWord(state: EngineState, maxWordsBack: number): EngineState {
@@ -115,7 +106,6 @@ export function commitWord(state: EngineState): EngineState {
   if (state.finished) return state;
 
   // Khaali word par Space dabne se word skip nahi hona chahiye
-  // (galti se double space dab jaye to agla word wrong na ho jaye).
   if (state.typed.length === 0) return state;
 
   const target = state.words[state.wordIndex];
@@ -142,7 +132,7 @@ export function commitWord(state: EngineState): EngineState {
     finished,
     totalCharsTyped: state.totalCharsTyped + typed.length + 1,
     totalErrors: state.totalErrors + charErrors,
-    reopenedCount: 0, // naye word ki taraf badhe, purani reopen-limit reset
+    reopenedCount: 0,
   };
 }
 
@@ -187,4 +177,51 @@ export function computeStats(state: EngineState, elapsedMs: number): Stats {
   const netWpmRSMSSB = Math.max(0, grossWpm - incorrectWords);
 
   return { cpm, wpm, accuracy, correctWords, incorrectWords, grossWpm, netWpmSSC, netWpmRSMSSB };
+}
+
+// ======================================================
+// SSC-style scoring (SSC "Revised guidelines for evaluation of Typing Test")
+//   - Har galat / chhoota / extra shabd = 1 FULL mistake (poora shabd kata)
+//   - Hindi me capital/small ki half-mistake lagu nahi hoti
+//   - Adhoora shabd (time khatam hone par) bhi 1 full mistake
+//   - 5 key depressions = 1 shabd
+//   Net WPM   = (key depressions / 5 - full mistakes) / minutes
+//   Error %   = full mistakes / (key depressions / 5) x 100
+// NOTE: key depressions yahan characters (+ Space) se ginti hui hain —
+// kuch aksharon me ek key kai Unicode characters banati hai, isliye ye
+// ginti asli keystroke-ginti se thodi alag ho sakti hai.
+// ======================================================
+export interface SscStats {
+  keyDepressions: number;
+  grossWords: number;
+  fullMistakes: number;
+  grossWpm: number;
+  netWpm: number;
+  errorPercent: number;
+}
+
+export function computeSscStats(state: EngineState, elapsedMs: number): SscStats {
+  const pending = norm(state.typed);
+  const target = state.words[state.wordIndex] ?? "";
+  const pendingMistake = pending.length > 0 && pending !== target ? 1 : 0;
+
+  let fullMistakes = pendingMistake;
+  for (const r of state.wordResults) {
+    if (r === "incorrect") fullMistakes++;
+  }
+
+  const keyDepressions = state.totalCharsTyped + pending.length;
+  const grossWords = keyDepressions / 5;
+  const minutes = elapsedMs / 60000;
+
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+
+  return {
+    keyDepressions,
+    grossWords: round2(grossWords),
+    fullMistakes,
+    grossWpm: minutes > 0 ? round2(grossWords / minutes) : 0,
+    netWpm: minutes > 0 ? round2(Math.max(0, grossWords - fullMistakes) / minutes) : 0,
+    errorPercent: grossWords > 0 ? round2((fullMistakes / grossWords) * 100) : 0,
+  };
 }

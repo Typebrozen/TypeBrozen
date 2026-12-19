@@ -2,44 +2,30 @@
 // Exam Configs
 // ======================================================
 // backspaceMode ke 4 possible values:
-//   "full"              -> jitna chaho backspace karo (CPCT, BSSC, SSC CHSL, Patna/Allahabad HC)
+//   "full"              -> jitna chaho backspace karo
 //   "none"              -> bilkul allowed nahi (RRB NTPC)
 //   "currentWordOnly"   -> sirf abhi wale word tak (RSMSSB, Rajasthan HC)
 //   "currentPlusOneWord"-> current + 1 pichla word tak (UPSSSC)
 //
-// layouts: array hai kyunki kai exams 1+ layout allow karte hain.
-//   1 layout  -> exam select karte hi seedha chapter list khulegi
-//   2+ layout -> pehle "layout choose karo" screen aayega
-//   "inscript" = Mangal (Unicode) Inscript
-//   "gail"     = Mangal (Unicode) Remington GAIL
-//   "krutidev" = Kruti Dev 010 / DevLys 010 (non-Unicode, Remington keys)
+// layouts: "inscript" = Mangal Inscript, "gail" = Mangal Remington GAIL,
+//          "krutidev" = Kruti Dev 010 (Remington keys)
 //
-// contentCategories: contentBank.ts se kaunse paragraphs is exam
-// ke liye dikhengi, category ke through.
+// passRule (optional): result screen par PASS/FAIL dikhane ke liye.
+//   Abhi sirf SSC CHSL ke liye bhara hai. Baaki exams ke liye tab jodenge
+//   jab unka official notice se milan ho jaye.
 //
 // ------------------------------------------------------
-// VERIFIED (Dec 2026) — har exam ka duration / backspace / layout kai alag
-// sources (exam notices ko quote karne wali purani aur popular typing sites,
-// MAP_IT FAQ, TypingHub jo notice ke para number deta hai) se milaya gaya.
-// Phir bhi har exam ka OFFICIAL NOTIFICATION final hai — rules har bharti me
-// badal sakte hain.
+// SSC CHSL (verified Dec 2026):
+//   - 10 min, Hindi 30 wpm (~9,000 key depressions/hour)
+//   - Hindi sirf Mangal font (2026 notice, para 13.9.13.7 viii)
+//   - Evaluation: SSC "Revised guidelines for evaluation of Typing Test" —
+//     galat shabd = 1 full mistake
+//   - Error limit: UR 7%, baaki 10% (ek secondary source se; official 2026 notice me
+//     limit chhapi nahi hai) — result screen par "check official notice" likha hai
+//   - Backspace: zyadatar sources "allowed" kehte hain
 //
-//  CPCT      15 min · backspace allowed ("unrestricted") · Remington GAIL ya Inscript (Unicode).
-//  SSC CHSL  10 min · Hindi sirf MANGAL font (CHSL 2026 notice, 07.09.2026, para 13.9.13;
-//            Kruti Dev ab non-qualification) · layout Inscript ya Remington GAIL.
-//            Backspace: zyadatar sources "allowed" kehte hain (kuch purani sites "disabled").
-//            SSC CGL ka typing test (DEST) sirf English hai, Steno me transcription hota hai —
-//            isliye ye entry CHSL (LDC/JSA) ki hai.
-//  RRB NTPC  10 min · backspace/delete band · Kruti Dev ya Mangal font; TCS iON par
-//            Mangal ke saath Remington GAIL milta hai (Inscript nahi — 2 sources),
-//            baaki sources layout confirm nahi karte.
-//  UPSSSC    5 min · backspace current + 1 pichla word · Kruti Dev 010 (Remington) ya Mangal Inscript.
-//  RSMSSB    15 min · backspace sirf current word (Space ke baad lock) · DevLys 010 /
-//            Kruti Dev 010 font, Remington keys (Unicode GAIL nahi).
-//  BSSC      10 min · backspace allowed · Mangal font, Inscript ya Remington GAIL.
-//  High Court har court ka apna rule hai, isliye ab alag-alag entries hain:
-//            Allahabad HC -> Mangal Inscript only; Patna HC -> Mangal Remington GAIL only;
-//            Rajasthan HC -> Kruti Dev 010 (single-word backspace).
+// Baaki exams (CPCT, RRB, UPSSSC, RSMSSB, BSSC, High Courts) abhi
+// official notice se milana baaki hai — rules practice sites se liye gaye hain.
 // ======================================================
 
 export const EXAM_CONFIGS = {
@@ -60,6 +46,11 @@ export const EXAM_CONFIGS = {
     layouts: ["inscript", "gail"],
     contentCategories: ["general"],
     scoreMethod: "ssc",
+    passRule: {
+      minNetWpm: 30,
+      maxErrorPercentUR: 7,
+      maxErrorPercentOther: 10,
+    },
   },
   rrbntpc: {
     label: "RRB NTPC",
