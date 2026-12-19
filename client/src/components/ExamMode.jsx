@@ -30,6 +30,9 @@ const LAYOUT_LABELS = {
 // Pehli screen (exam list) ka navigation entry
 const ROOT_ENTRY = { examKey: null, layout: null, chapterIndex: null };
 
+// GAIL ka "pending ि" marker (gail-engine.ts me PENDING_I) — screen par nahi dikhana chahiye
+const PENDING_MARK = /\uE000/g;
+
 // Sirf "krutidev" raw Kruti-Dev keys use karta hai (target text uni2kru se
 // convert hota hai contentResolver mein). "inscript" aur "gail" dono seedha
 // Unicode type karte hain — GAIL ka apna engine hai (layouts/gail-engine).
@@ -501,11 +504,12 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
   }
 
   // "आपकी टाइपिंग" me wahi dikhna chahiye jo user ne SACH me type kiya (galtiyan bhi),
-  // na ki passage ke sahi shabd.
-  const typedSoFar =
+  // na ki passage ke sahi shabd. GAIL ka pending-ि marker yahan se hata dete hain.
+  const typedSoFar = (
     state.typedHistory.slice(0, state.wordIndex).map((w) => w ?? "").join(" ") +
     (state.wordIndex > 0 ? " " : "") +
-    state.typed;
+    state.typed
+  ).replace(PENDING_MARK, "");
 
   // ── SCREEN 5: Blind typing screen ──
   return (

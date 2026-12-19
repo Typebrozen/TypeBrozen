@@ -93,9 +93,8 @@ function randomParagraph(source, transform) {
 }
 
 // ── GAIL helpers ──
-// GAIL ab asli Remington GAIL jaisa kaam karta hai: har key seedha Unicode
-// banati hai (koi Kruti Dev font ya converter nahi). Dono taraf (target aur
-// typed) NFC me rakhe jate hain taaki ड़/ढ़ jaise nukta akshar ek jaise compare hon.
+// GAIL me har key seedha Unicode banati hai. Dono taraf (target aur typed)
+// NFC me rakhe jate hain taaki ड़/ढ़ jaise nukta akshar ek jaise compare hon.
 function normGail(s) {
   return s.normalize("NFC");
 }
@@ -124,17 +123,13 @@ function makeRandomText(activeMode) {
   return randomParagraph(HINDI_PARAGRAPHS);
 }
 
-// Custom text ko GAIL ke liye taiyaar karta hai: Unicode me badalta hai aur
-// wo words hata deta hai jo GAIL se type nahi ho sakte.
+// Custom text ko mode ke hisaab se taiyaar karta hai.
+// GAIL: customText.ts ka "gail" option khud Unicode me badalta hai aur wo
+// words hata deta hai jo GAIL (normal + Shift + Right Alt) se type nahi ho sakte.
 function prepareParagraphFor(activeMode, text) {
   if (activeMode === "gail") {
-    const { paragraph, skippedCount } = prepareCustomParagraph(text, "mangal");
-    const words = normGail(paragraph).split(/\s+/).filter(Boolean);
-    const typeable = words.filter(gailTypeable);
-    return {
-      paragraph: typeable.join(" "),
-      skippedCount: skippedCount + (words.length - typeable.length),
-    };
+    const { paragraph, skippedCount } = prepareCustomParagraph(text, "gail");
+    return { paragraph: normGail(paragraph), skippedCount };
   }
   return prepareCustomParagraph(text, activeMode);
 }
@@ -194,10 +189,8 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
   const comboRef = useRef(0);
 
   // ── Hamesha taaza state ──
-  // Tez typing me React ka render aur useEffect thoda late hota hai. Agar sound /
-  // Space ka faisla purane state par ho, to sahi key par bhi "wrong" baj sakta hai
-  // ya Space ignore ho sakta hai. Isliye state ki ek copy ref me rakhte hain jo
-  // har key par TURANT badalti hai; render ke liye setState alag se hota hai.
+  // Tez typing me React ka render thoda late hota hai, isliye state ki ek copy
+  // ref me rakhte hain jo har key par TURANT badalti hai.
   const stateRef = useRef(state);
   const commit = useCallback((next) => {
     stateRef.current = next;
@@ -299,7 +292,11 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
   const handleStartCustom = () => {
     const { paragraph, skippedCount } = prepareParagraphFor(mode, customText);
 
-    if (!paragraph) return;
+    // Koi bhi shabd type karne layak nahi mila — user ko batao, chupchap mat ruko
+    if (!paragraph) {
+      setCustomNotice("इस text का कोई भी शब्द इस layout में टाइप नहीं हो सकता — कृपया दूसरा text डालें");
+      return;
+    }
 
     setCustomNotice(
       skippedCount > 0
@@ -341,14 +338,12 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
   };
 
   useEffect(() => {
-    // agla char sahi hai ya nahi — hamesha ref ke taaza state se
+    // agla char sahi hai ya nahi — hamesha ref ke taaze state se
     function playSoundFor(charToAppend) {
       const cur = stateRef.current;
       const word = cur.words[cur.wordIndex] ?? "";
-      // Kai keys ek saath KAI characters banati hain (Inscript me Shift+7 = क्ष,
-      // Shift+5 = ज्ञ, Shift+3 = ्र ...). Isliye sirf 1 character nahi dekhte —
-      // "ab tak typed + naya" poora word ke shuru se match hona chahiye (NFC me,
-      // taaki ड़ ek ya do code-points me ho, fark na pade).
+      // Kai keys ek saath KAI characters banati hain (क्ष, ज्ञ, ्र ...),
+      // isliye "ab tak typed + naya" poora word ke shuru se match hona chahiye.
       const nextTyped = (cur.typed + charToAppend).normalize("NFC");
       if (word.startsWith(nextTyped)) {
         playKeySound();
@@ -371,7 +366,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
 
       if (e.code === "Space") {
         const cur = stateRef.current;
-        // Khaali Space (jaise galti se double Space) ko ignore karo — word skip nahi hona chahiye
+        // Khaali Space ko ignore karo — word skip nahi hona chahiye
         if (cur.typed.length === 0) return;
 
         const isWordCorrect = cur.typed === (cur.words[cur.wordIndex] ?? "");
@@ -403,7 +398,6 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
       }
 
       // ── Remington GAIL: key -> seedha Unicode (gail-engine) ──
-      // Normal, Shift, Right Alt (AltGr) aur Right Alt+Shift — sab yahin se.
       if (mode === "gail") {
         const gailKey = resolveGailKey(e);
         if (!gailKey) return;
@@ -479,8 +473,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
       ? "'Kruti Dev 010', sans-serif"
       : "'Noto Sans Devanagari', 'Mangal', 'Arial Unicode MS', sans-serif";
 
-  // ── Header buttons (top-right corner, next to the visitor counter and ⚙️) ──
-  // createPortal = ye buttons App.jsx ke header me dikhte hain, par code yahin rehta hai.
+  // ── Header buttons (top-right corner) ──
   const headerButtons = headerSlot
     ? createPortal(
         <>
@@ -632,9 +625,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
         style={{ top: 0, left: 0, width: 1, height: 1 }}
       />
 
-      {/* ── PINNED TOP SECTION ──
-          Keyboard layout selector. Stays in place across mode switches.
-          (Custom / Exam Mode buttons ab top-right header me hain.) */}
+      {/* ── PINNED TOP SECTION: keyboard layout selector ── */}
       <div className="flex flex-col gap-6">
         <div className="flex justify-center gap-2 flex-wrap">
           <button
@@ -671,7 +662,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
         {mode === "gail" && (
           <div className="flex flex-col gap-1">
             <p className={`text-center text-xs ${t.textMuted}`}>
-              GAIL में छोटी इ की मात्रा (ि) व्यंजन के <strong>बाद</strong> टाइप होती है, और रेफ (Shift+Z) अगले व्यंजन से <strong>पहले</strong>
+              GAIL में छोटी इ की मात्रा (ि) व्यंजन से <strong>पहले</strong> टाइप होती है, और रेफ (Shift+Z) अक्षर के <strong>बाद</strong>
             </p>
             <p className={`text-center text-xs ${t.textMuted}`}>
               ङ, ञ और ! ? % + = जैसे चिन्ह <strong>Right Alt (AltGr)</strong> से बनते हैं — कीबोर्ड पर पीले अक्षर देखें
@@ -680,9 +671,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
         )}
       </div>
 
-      {/* ── VARIABLE-HEIGHT SECTION BELOW ──
-          key={testMode + customReady} forces React to remount this block on every
-          mode switch, replaying the fade/slide-in animation each time. */}
+      {/* ── VARIABLE-HEIGHT SECTION BELOW ── */}
       <div
         key={`${testMode}-${customReady}-${mode}`}
         className="mode-fade-in flex flex-col gap-6 mt-6 lg:flex-1 lg:justify-center"
@@ -698,6 +687,9 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
               value={customText}
               onChange={(e) => setCustomText(e.target.value)}
             />
+            {customNotice && (
+              <p className={`text-center text-xs ${t.textMuted}`}>{customNotice}</p>
+            )}
             <button
               onClick={handleStartCustom}
               disabled={customText.trim().length === 0}
@@ -766,9 +758,9 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
 
                   if (wIdx === state.wordIndex) {
                     const spans = mode === "krutidev" ? toKrutiSpans(word) : toGraphemeSpans(word);
-                    let typed = state.typed;
-                    // GAIL: aadha bana akshar (jaise ख् ya अ jo k dabane par ख/आ banega)
-                    // abhi galat na dikhe — sirf tab jab sach me sahi raaste par ho.
+                    // GAIL: pending ि (agle vyanjan ka intezaar) screen par mat dikhao
+                    let typed = state.typed.split("\uE000")[0];
+                    // GAIL: aadha bana akshar abhi galat na dikhe
                     if (mode === "gail" && typed.length > 0 && !word.startsWith(typed) && gailPlan(word, typed, true) !== null) {
                       typed = typed.slice(0, -1);
                     }
@@ -823,11 +815,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
               <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[92%] max-w-md">
                 <div className="text-center p-3 rounded-xl border border-yellow-500/40 bg-yellow-500/95 shadow-xl backdrop-blur">
                   <p className="text-sm text-black font-medium">
-                    {mode === "mangal" ? (
-                      <>
-                        ⚠️ यह अक्षर <strong>Shift से नहीं</strong> बनता — कीबोर्ड की <strong>दाईं तरफ वाली Alt key</strong> दबाकर रखें, फिर <strong>{nextKeyInfo.label}</strong> दबाएं
-                      </>
-                    ) : mode === "gail" ? (
+                    {mode === "mangal" || mode === "gail" ? (
                       <>
                         ⚠️ यह अक्षर <strong>Right Alt (AltGr)</strong> से बनता है — <strong>दाईं तरफ वाली Alt key</strong> दबाकर रखें
                         {nextKeyInfo.shift ? (

@@ -1,4 +1,4 @@
-import { MANGAL_KEYMAP, NUKTA_KEYMAP } from "../layouts/mangal-keymap";
+import { MANGAL_KEYMAP, NUKTA_KEYMAP, MANGAL_ALTGR_SHIFT_KEYMAP } from "../layouts/mangal-keymap";
 import { isShiftedLabel } from "./physicalKey";
 
 export interface NextKeyInfo {
@@ -15,9 +15,7 @@ export interface NextKeyInfo {
 // code-units me hote hain. Isliye hum "aage se sabse lamba matching sequence"
 // (longest-prefix match) dhoondhte hain — 3 code-units tak.
 //
-// Pehle MAIN layer (normal + Shift) dekhte hain — wahi exam jaisa raasta hai
-// (jaise ड़ = ड phir nukta key ']'). Right Alt (AltGr) ka hint tabhi aata hai
-// jab main layer se wo akshar ban hi na sake (jaise Devanagari ank १ २ ३).
+// Order: MAIN layer (normal + Shift) -> Right Alt -> Right Alt + Shift
 // ======================================================
 
 const MAX_UNITS = 3;
@@ -34,12 +32,18 @@ for (const [label, out] of Object.entries(MANGAL_KEYMAP)) {
   }
 }
 
-// AltGr layer (Right Alt + key): output -> base key
-const CHAR_TO_ALTGR_LABEL: Record<string, string> = {};
-for (const [label, out] of Object.entries(NUKTA_KEYMAP)) {
-  const c = norm(out);
-  if (CHAR_TO_ALTGR_LABEL[c] === undefined) CHAR_TO_ALTGR_LABEL[c] = label;
+// AltGr layers: output -> base key
+function reverseMap(map: Record<string, string>): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const [label, out] of Object.entries(map)) {
+    const c = norm(out);
+    if (result[c] === undefined) result[c] = label;
+  }
+  return result;
 }
+
+const CHAR_TO_ALTGR_LABEL = reverseMap(NUKTA_KEYMAP);
+const CHAR_TO_ALTGR_SHIFT_LABEL = reverseMap(MANGAL_ALTGR_SHIFT_KEYMAP);
 
 function longestMatch(table: Record<string, string>, text: string): string | undefined {
   for (let n = Math.min(MAX_UNITS, text.length); n >= 1; n--) {
@@ -50,7 +54,6 @@ function longestMatch(table: Record<string, string>, text: string): string | und
 }
 
 // remainingText = word ka wo hissa jo abhi tak type nahi hua
-// (activeWord.slice(typed.length) — poora baaki text, sirf ek char nahi)
 export function getNextKeyInfo(remainingText: string | undefined): NextKeyInfo | null {
   if (!remainingText) return null;
   const text = norm(remainingText);
@@ -60,6 +63,9 @@ export function getNextKeyInfo(remainingText: string | undefined): NextKeyInfo |
 
   const alt = longestMatch(CHAR_TO_ALTGR_LABEL, text);
   if (alt !== undefined) return { label: alt, shift: false, altGr: true };
+
+  const altShift = longestMatch(CHAR_TO_ALTGR_SHIFT_LABEL, text);
+  if (altShift !== undefined) return { label: altShift, shift: true, altGr: true };
 
   return null;
 }

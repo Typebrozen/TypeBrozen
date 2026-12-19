@@ -16,6 +16,12 @@
 // Pk, Tk, Rk, Uk, Ik, Ck, Ek, Yk, Ok, Lk) and ligature
 // characters (क्क, ट्ट, ट्ठ, ड्ड, ड्ढ, द्द, etc.) present in
 // the official mapping but absent from the earlier port.
+//
+// FIXES (Dec 2026): Kruti ke ye characters pehle convert nahi hote the
+// (isliye aise shabd custom paragraph me skip ho jate the):
+//   - '(' key ka glyph ';' hota hai  ->  ';'
+//   - Devanagari ank: å ƒ „ … † ‡ ˆ ‰ Š ‹  ->  ० १ २ ३ ४ ५ ६ ७ ८ ९
+//   - Alt-code wale: ·(ऽ) –(दृ) —(कृ) ¾(=) ¿({) À(}) Œ(॰)
 // ======================================================
 
 const k2u: [string, string][] = [
@@ -138,6 +144,22 @@ const k2u: [string, string][] = [
   // --- FIX (Nov 2026): entries present in the official IIIT-H table but missing here ---
   // W = ॅ  (so Dk+W -> डॉ style words: डॉक्टर, कॉलेज, ऑफिस work with the real typing sequence)
   ['W', '\u0945'],
+  // --- FIX (Dec 2026): Kruti ke baaki characters (pehle convert nahi hote the) ---
+  // '(' key ka glyph ';' hota hai. NOTE: ye ¼ -> '(' wale rule se PEHLE rehna chahiye,
+  // warna asli '(' (¼ se bana) bhi ';' ban jayega.
+  ['(', ';'],
+  // Devanagari ank (Alt+0229, 0131-0139)
+  ['\u00e5', '\u0966'], ['\u0192', '\u0967'], ['\u201e', '\u0968'], ['\u2026', '\u0969'],
+  ['\u2020', '\u096a'], ['\u2021', '\u096b'], ['\u02c6', '\u096c'], ['\u2030', '\u096d'],
+  ['\u0160', '\u096e'], ['\u2039', '\u096f'],
+  // Alt-code wale baaki characters
+  ['\u00b7', '\u093d'],                 // · (Alt+0183) -> ऽ
+  ['\u2013', '\u0926\u0943'],           // – (Alt+0150) -> दृ
+  ['\u2014', '\u0915\u0943'],           // — (Alt+0151) -> कृ
+  ['\u0152', '\u0970'],                 // Œ (Alt+0140) -> ॰
+  ['\u00be', '='],                      // ¾ (Alt+0190) -> =
+  ['\u00bf', '{'],                      // ¿ (Alt+0191) -> {
+  ['\u00c0', '}'],                      // À (Alt+0192) -> }
   // punctuation keys of the real Krutidev layout (keep AFTER all consonant rules above)
   ['-', '.'],            // '-' key  -> full stop
   ['&', '-'],            // Shift+7  -> hyphen

@@ -1,20 +1,27 @@
 // ======================================================
-// Custom Paragraph — koi bhi mode (Mangal/Krutidev), koi bhi
+// Custom Paragraph — koi bhi mode (Mangal/Krutidev/GAIL), koi bhi
 // format ka paste kiya text — usi mode mein typeable ban jata hai.
 // User jo mode select kare, wahi rahega — hum sirf text ko
 // zaroorat padne par convert karte hain, mode kabhi khud
 // nahi badalte.
 //
-// NOTE: Krutidev ke "typeable" check ke liye krutidev-altcodes.ts
-// (Alt+numpad characters) use hota hai — purana AltGr+letter wala
-// KRUTI_EXTENDED_KEYMAP yahan se hata diya gaya hai.
-//
 // Mangal (Inscript): shabd NFC me badal kar check hota hai (ड़ ढ़ jaise nukta
 // akshar paste me ek ya do code-points ho sakte hain), aur typeable ka matlab
-// hai "asli Inscript keys (normal / Shift / Right Alt) se ban sakta hai".
+// hai "asli Inscript keys (normal / Shift / Right Alt / Right Alt+Shift) se
+// ban sakta hai".
+//
+// GAIL: typeable ka matlab hai "GAIL keys (normal / Shift / Right Alt) se
+// ban sakta hai" — InScript ki limit yahan lagu nahi hoti.
+//
+// Krutidev: krutidev-altcodes.ts (Alt+numpad characters) se typeable check.
 // ======================================================
 
-import { MANGAL_KEYMAP, NUKTA_KEYMAP } from "../layouts/mangal-keymap";
+import {
+  MANGAL_KEYMAP,
+  NUKTA_KEYMAP,
+  MANGAL_ALTGR_SHIFT_KEYMAP,
+} from "../layouts/mangal-keymap";
+import { gailPlan } from "../layouts/gail-engine";
 import { CODE_TO_BASE_KEY, SHIFT_SYMBOL } from "./physicalKey";
 import { getNextKeyInfo } from "./nextKey";
 import { kru2uni } from "./kru2uni";
@@ -37,14 +44,31 @@ function isMangalWordTypeable(rawWord: string): boolean {
     const hint = getNextKeyInfo(word.slice(typed.length));
     if (!hint) return false;
 
-    const appended = hint.altGr
-      ? (NUKTA_KEYMAP as Record<string, string>)[hint.label]
-      : (MANGAL_KEYMAP as Record<string, string>)[hint.label];
+    let layer: Record<string, string>;
+    if (hint.altGr && hint.shift) {
+      layer = MANGAL_ALTGR_SHIFT_KEYMAP as Record<string, string>;
+    } else if (hint.altGr) {
+      layer = NUKTA_KEYMAP as Record<string, string>;
+    } else {
+      layer = MANGAL_KEYMAP as Record<string, string>;
+    }
 
+    const appended = layer[hint.label];
     if (appended === undefined) return false;
     typed = (typed + appended).normalize("NFC");
   }
   return typed === word;
+}
+
+const gailCache = new Map<string, boolean>();
+function isGailWordTypeable(rawWord: string): boolean {
+  const word = rawWord.normalize("NFC");
+  let ok = gailCache.get(word);
+  if (ok === undefined) {
+    ok = gailPlan(word, "", true) !== null;
+    gailCache.set(word, ok);
+  }
+  return ok;
 }
 
 const KRUTI_REACHABLE_CHARS = (() => {
@@ -73,25 +97,34 @@ export interface PreparedCustomText {
   wasConverted: boolean;
 }
 
-// targetMode = jo mode USER NE KHUD select kiya hai (Mangal ya Krutidev
-// button dabakar) — ye kabhi nahi badalta. Hum sirf paste kiye gaye
-// text ko, zaroorat padne par, USI mode ke format mein convert karte hain.
+export type CustomTargetMode = "mangal" | "krutidev" | "gail";
+
+// targetMode = jo mode USER NE KHUD select kiya hai — ye kabhi nahi badalta.
+// Hum sirf paste kiye gaye text ko, zaroorat padne par, USI mode ke format
+// mein convert karte hain ("gail" Unicode hai, isliye Mangal jaisa hi).
 export function prepareCustomParagraph(
   text: string,
-  targetMode: "mangal" | "krutidev"
+  targetMode: CustomTargetMode
 ): PreparedCustomText {
   const pastedFormat = detectHindiFormat(text);
-  const wasConverted = pastedFormat !== targetMode;
+  const targetFormat = targetMode === "krutidev" ? "krutidev" : "mangal";
+  const wasConverted = pastedFormat !== targetFormat;
 
   let finalText = text;
-  if (targetMode === "krutidev" && pastedFormat === "mangal") {
+  if (targetFormat === "krutidev" && pastedFormat === "mangal") {
     finalText = uni2kru(text);
-  } else if (targetMode === "mangal" && pastedFormat === "krutidev") {
+  } else if (targetFormat === "mangal" && pastedFormat === "krutidev") {
     finalText = kru2uni(text);
   }
-  if (targetMode === "mangal") finalText = finalText.normalize("NFC");
+  if (targetFormat === "mangal") finalText = finalText.normalize("NFC");
 
-  const isTypeable = targetMode === "krutidev" ? isKrutiWordTypeable : isMangalWordTypeable;
+  const isTypeable =
+    targetMode === "krutidev"
+      ? isKrutiWordTypeable
+      : targetMode === "gail"
+      ? isGailWordTypeable
+      : isMangalWordTypeable;
+
   const words = finalText.split(/\s+/).filter(Boolean);
   const kept: string[] = [];
   let skipped = 0;

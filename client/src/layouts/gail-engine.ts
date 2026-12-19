@@ -153,7 +153,7 @@ const CONTEXT_RULES: Array<[string, string, string]> = [
 ];
 
 /** Apply ONE key press to the typed text, exactly like the real driver. */
-export function gailApply(typed: string, label: string): string {
+function rawApply(typed: string, label: string): string {
   // AltGr layers: plain output, no context rules
   const alt = GAIL_ALTGR_KEYMAP[label];
   if (alt !== undefined) return typed + alt;
@@ -192,14 +192,56 @@ export function gailApply(typed: string, label: string): string {
   return typed + out;
 }
 
+// Typewriter order: ि vyanjan se pehle, reph vyanjan ke baad
+export const PENDING_I = "\uE000";
+const CONS = "[\\u0915-\\u0939\\u0958-\\u095F]\\u093C?";
+const CLUSTER = `(?:${CONS}\\u094D\\u200D?)*${CONS}`;
+const MATRAS = "[\\u093E-\\u094C\\u0901-\\u0903]*";
+const SYLLABLE_END = new RegExp(`${CLUSTER}${MATRAS}$`);
+
+export function gailApply(typed: string, label: string): string {
+  const out = GAIL_ALTGR_KEYMAP[label] ?? GAIL_KEYMAP[label];
+  if (out === undefined) return typed;
+  if (label === "f") return typed + PENDING_I;
+  if (label === "Z" && !typed.endsWith("\u0907")) {
+    const m = typed.match(SYLLABLE_END);
+    if (m) return typed.slice(0, m.index) + "\u0930\u094D" + m[0];
+  }
+  if (typed.endsWith("\u093F")) {
+    const body = typed.slice(0, -1);
+    if (out === "\u094D\u0930" || out === "\u093C") return body + out + "\u093F";
+    if (out === "\u094D") {
+      return body.replace(new RegExp(`(${CLUSTER})$`), PENDING_I + "$1") + out;
+    }
+  }
+  const next = rawApply(typed, label);
+  const at = next.lastIndexOf(PENDING_I);
+  if (at < 0) return next;
+  const rest = next.slice(at + 1);
+  return new RegExp(`${CONS}$`).test(rest) ? next.slice(0, at) + rest + "\u093F" : next;
+}
+
 const norm = (s: string) => s.normalize("NFC");
 
 function isViable(state: string, target: string): boolean {
   const n = norm(state);
-  if (target.startsWith(n)) return true;
-  // the LAST typed character may still be "pending": a later key can merge
-  // into it (half-letter + k -> full letter, अ + k -> आ, ा + s -> ो, ...)
-  return n.length > 0 && target.startsWith(n.slice(0, -1));
+  const variants: Array<[string, number]> = [[target, target.length]];
+  for (let i = target.indexOf("\u0930\u094D"); i >= 0; i = target.indexOf("\u0930\u094D", i + 1)) {
+    const v = target.slice(0, i) + target.slice(i + 2);
+    const m = v.slice(i).match(new RegExp(`^${CLUSTER}${MATRAS}`));
+    if (m) variants.push([v, i + m[0].length]);
+  }
+  return variants.some(([v, limit]) => {
+    const at = n.indexOf(PENDING_I);
+    if (at < 0) {
+      return n.length <= limit && (v.startsWith(n) || (n.length > 0 && v.startsWith(n.slice(0, -1))));
+    }
+    const before = n.slice(0, at);
+    const rest = n.slice(at + 1);
+    if (!v.startsWith(before)) return false;
+    const m = v.slice(before.length).match(new RegExp(`^(${CLUSTER})\\u093F`));
+    return !!m && (m[1].startsWith(rest) || m[1].startsWith(rest.slice(0, -1)));
+  });
 }
 
 // 'k' is preferred over 'A' for ा (home-row key, what real typists use)
