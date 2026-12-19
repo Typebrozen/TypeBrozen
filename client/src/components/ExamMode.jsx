@@ -34,6 +34,8 @@ const ROOT_ENTRY = { examKey: null, layout: null, chapterIndex: null };
 // GAIL ka "pending ि" marker (gail-engine.ts me PENDING_I) — screen par nahi dikhana chahiye
 const PENDING_MARK = /\uE000/g;
 
+const round2 = (n) => Math.round(n * 100) / 100;
+
 // Sirf "krutidev" raw Kruti-Dev keys use karta hai.
 function isRawGlyphLayout(layout) {
   return layout === "krutidev";
@@ -435,18 +437,38 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
 
   // ── SCREEN 4: Result ──
   if (state.finished) {
-    const isSsc = config.scoreMethod === "ssc";
+    const method = config.scoreMethod;
     const scoredMs = Math.min(elapsedMs, state.durationMs);
-
-    // SSC jaisa (shabd ke hisaab se) hisaab — "ssc" wale sab exams ke liye
-    const ssc = isSsc ? computeSscStats(state, scoredMs) : null;
-    // RSMSSB wala purana hisaab
-    const old = !isSsc ? computeStats(state, elapsedMs) : null;
-
-    const netScore = isSsc ? ssc.netWpm : old.netWpmRSMSSB;
-    const grossScore = isSsc ? ssc.grossWpm : old.grossWpm;
-    const mistakes = isSsc ? ssc.fullMistakes : old.incorrectWords;
+    const minutes = scoredMs / 60000;
     const rule = config.passRule;
+
+    let netScore = 0;
+    let grossScore = 0;
+    let mistakes = 0;
+    let mistakeLabel = "Full Mistakes";
+    let errorPercent = null;
+
+    if (method === "ssc") {
+      // SSC jaisa: galat shabd = 1 full mistake (shabd ke hisaab se kata jata hai)
+      const ssc = computeSscStats(state, scoredMs);
+      netScore = ssc.netWpm;
+      grossScore = ssc.grossWpm;
+      mistakes = ssc.fullMistakes;
+      errorPercent = ssc.errorPercent;
+    } else if (method === "cpct") {
+      // CPCT: sirf SAHI shabd gine jate hain, galat shabd par koi deduction nahi
+      const base = computeStats(state, scoredMs);
+      netScore = minutes > 0 ? round2(base.correctWords / minutes) : 0;
+      grossScore = minutes > 0 ? round2((base.correctWords + base.incorrectWords) / minutes) : 0;
+      mistakes = base.incorrectWords;
+      mistakeLabel = "Galat Shabd (gine nahi gaye)";
+    } else {
+      // RSMSSB wala purana hisaab
+      const old = computeStats(state, elapsedMs);
+      netScore = old.netWpmRSMSSB;
+      grossScore = old.grossWpm;
+      mistakes = old.incorrectWords;
+    }
 
     return (
       <div className="flex flex-col items-center gap-6 max-w-2xl mx-auto w-full py-8">
@@ -456,7 +478,9 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
         </p>
         <div className="text-center">
           <p className={`text-[clamp(3rem,10vw,6rem)] font-bold tabular-nums ${t.textNormal}`}>{netScore}</p>
-          <p className={`text-xs uppercase tracking-widest mt-2 ${t.textMuted}`}>Net WPM</p>
+          <p className={`text-xs uppercase tracking-widest mt-2 ${t.textMuted}`}>
+            {method === "cpct" ? "NWPM" : "Net WPM"}
+          </p>
         </div>
         <div className="flex gap-6 flex-wrap justify-center">
           <div className={`text-center p-6 ${t.glassCard}`}>
@@ -465,30 +489,39 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
           </div>
           <div className={`text-center p-6 ${t.glassCard}`}>
             <p className={`text-3xl font-bold ${t.incorrect}`}>{mistakes}</p>
-            <p className={`text-xs uppercase ${t.textMuted} mt-1`}>Full Mistakes</p>
+            <p className={`text-xs uppercase ${t.textMuted} mt-1`}>{mistakeLabel}</p>
           </div>
-          {isSsc && (
+          {errorPercent !== null && (
             <div className={`text-center p-6 ${t.glassCard}`}>
-              <p className={`text-3xl font-bold ${t.textNormal}`}>{ssc.errorPercent}%</p>
+              <p className={`text-3xl font-bold ${t.textNormal}`}>{errorPercent}%</p>
               <p className={`text-xs uppercase ${t.textMuted} mt-1`}>Error %</p>
             </div>
           )}
         </div>
 
-        {isSsc && rule && (
+        {rule && (
           <div className={`w-full max-w-md p-4 text-center ${t.glassCard}`}>
             <p className={`text-xs uppercase tracking-wider ${t.textMuted} mb-2`}>
               {config.label} ka qualifying standard
             </p>
-            <p className={`text-sm ${ssc.netWpm >= rule.minNetWpm ? t.correct : t.incorrect}`}>
-              {ssc.netWpm >= rule.minNetWpm ? "✓" : "✗"} Speed: {ssc.netWpm} / {rule.minNetWpm} WPM
+            <p className={`text-sm ${netScore >= rule.minNetWpm ? t.correct : t.incorrect}`}>
+              {netScore >= rule.minNetWpm ? "✓" : "✗"} Speed: {netScore} / {rule.minNetWpm} {method === "cpct" ? "NWPM" : "WPM"}
             </p>
-            <p className={`text-sm mt-1 ${ssc.errorPercent <= rule.maxErrorPercentUR ? t.correct : t.incorrect}`}>
-              {ssc.errorPercent <= rule.maxErrorPercentUR ? "✓" : "✗"} Error {ssc.errorPercent}% (UR ke liye max {rule.maxErrorPercentUR}%)
-            </p>
-            <p className={`text-sm mt-1 ${ssc.errorPercent <= rule.maxErrorPercentOther ? t.correct : t.incorrect}`}>
-              {ssc.errorPercent <= rule.maxErrorPercentOther ? "✓" : "✗"} Error {ssc.errorPercent}% (baaki categories ke liye max {rule.maxErrorPercentOther}%)
-            </p>
+            {errorPercent !== null && rule.maxErrorPercentUR !== undefined && (
+              <p className={`text-sm mt-1 ${errorPercent <= rule.maxErrorPercentUR ? t.correct : t.incorrect}`}>
+                {errorPercent <= rule.maxErrorPercentUR ? "✓" : "✗"} Error {errorPercent}% (UR ke liye max {rule.maxErrorPercentUR}%)
+              </p>
+            )}
+            {errorPercent !== null && rule.maxErrorPercentOther !== undefined && (
+              <p className={`text-sm mt-1 ${errorPercent <= rule.maxErrorPercentOther ? t.correct : t.incorrect}`}>
+                {errorPercent <= rule.maxErrorPercentOther ? "✓" : "✗"} Error {errorPercent}% (baaki categories ke liye max {rule.maxErrorPercentOther}%)
+              </p>
+            )}
+            {method === "cpct" && (
+              <p className={`text-xs mt-2 ${t.textMuted}`}>
+                CPCT me sirf poore aur sahi shabd gine jate hain. Har department apna minimum khud tay karta hai.
+              </p>
+            )}
           </div>
         )}
 

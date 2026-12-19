@@ -12,6 +12,7 @@ import { resolveGailKey, gailLabelInfo, gailApply, gailPlan } from "../layouts/g
 import { HINDI_PARAGRAPHS, KRUTIDEV_PARAGRAPHS } from "../lessons/HindiParagraphs";
 import VirtualKeyboard from "./VirtualKeyboard";
 import ExamMode from "./ExamMode";
+import Notepad from "./Notepad";
 import { downloadResultPdf } from "../utils/downloadPdf";
 import {
   playKeySound,
@@ -46,7 +47,7 @@ const MIN_WORDS = 70;
 const MILESTONE_EVERY = 10; // har itne sahi words par celebration sound
 const COMBO_BREAK_MIN = 5; // itni streak ke baad tootne par "whoomp" sound
 
-// Shared fade/slide-in animation for mode switches (Time / Custom / Exam)
+// Shared fade/slide-in animation for mode switches (Time / Custom / Exam / Notepad)
 const MODE_TRANSITION_STYLE = `
   @keyframes modeFadeSlideIn {
     0% {
@@ -162,6 +163,7 @@ function encouragement(cpm) {
 export default function HindiTypingTest({ theme, themeStyles: t }) {
   const [mode, setMode] = useState("mangal"); // "mangal" | "gail" | "krutidev"
   const [showExam, setShowExam] = useState(false);
+  const [showNotepad, setShowNotepad] = useState(false);
   const [testMode, setTestMode] = useState("time"); // "time" | "custom"
   const [selectedTime, setSelectedTime] = useState(DEFAULT_MINUTES * 60);
   const [customText, setCustomText] = useState("");
@@ -170,7 +172,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [comboDisplay, setComboDisplay] = useState(0);
 
-  // Header (top-right corner, App.jsx) me Custom / Exam Mode buttons yahin se dikhte hain
+  // Header (top-right corner, App.jsx) me Notepad / Custom / Exam Mode buttons yahin se dikhte hain
   const [headerSlot, setHeaderSlot] = useState(null);
   useEffect(() => {
     setHeaderSlot(document.getElementById("header-actions-slot"));
@@ -281,12 +283,23 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
 
   // Header ka "Custom" button: dabane par Custom khulta hai, dobara dabane par wapas normal Time typing
   const handleCustomClick = () => {
-    if (showExam) {
+    if (showExam || showNotepad) {
       setShowExam(false);
+      setShowNotepad(false);
       handleModeToggle("custom");
       return;
     }
     handleModeToggle(testMode === "custom" ? "time" : "custom");
+  };
+
+  const handleExamClick = () => {
+    setShowNotepad(false);
+    setShowExam((v) => !v);
+  };
+
+  const handleNotepadClick = () => {
+    setShowExam(false);
+    setShowNotepad((v) => !v);
   };
 
   const handleStartCustom = () => {
@@ -353,6 +366,10 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
     }
 
     function handleKeyDown(e) {
+      // Exam Mode ya Notepad khula ho to is test ki keys band — warna ye Backspace,
+      // Space jaisi keys block kar deta hai
+      if (showExam || showNotepad) return;
+
       if (stateRef.current.finished) return;
       if (testMode === "custom" && !customReady) return;
 
@@ -437,6 +454,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
     }
 
     function handleHiddenInput(e) {
+      if (showExam || showNotepad) return;
       if (mode !== "krutidev") return;
       const typedChar = e.target.value;
       e.target.value = "";
@@ -455,7 +473,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
       window.removeEventListener("keydown", handleKeyDown);
       hiddenInput?.removeEventListener("input", handleHiddenInput);
     };
-  }, [state.finished, mode, testMode, customReady, update]);
+  }, [state.finished, mode, testMode, customReady, update, showExam, showNotepad]);
 
   useEffect(() => {
     if (state.finished) return;
@@ -478,15 +496,23 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
     ? createPortal(
         <>
           <button
+            onClick={handleNotepadClick}
+            className={`btn-hover px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+              showNotepad ? t.activebtn : t.btn
+            }`}
+          >
+            Notepad
+          </button>
+          <button
             onClick={handleCustomClick}
             className={`btn-hover px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
-              !showExam && testMode === "custom" ? t.activebtn : t.btn
+              !showExam && !showNotepad && testMode === "custom" ? t.activebtn : t.btn
             }`}
           >
             Custom
           </button>
           <button
-            onClick={() => setShowExam((v) => !v)}
+            onClick={handleExamClick}
             className={`btn-hover px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
               showExam ? t.activebtn : t.btn
             }`}
@@ -505,6 +531,18 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
         <div className="mode-fade-in">
           <style>{MODE_TRANSITION_STYLE}</style>
           <ExamMode onExit={() => setShowExam(false)} theme={theme} themeStyles={t} />
+        </div>
+      </>
+    );
+  }
+
+  if (showNotepad) {
+    return (
+      <>
+        {headerButtons}
+        <div className="mode-fade-in">
+          <style>{MODE_TRANSITION_STYLE}</style>
+          <Notepad onExit={() => setShowNotepad(false)} theme={theme} themeStyles={t} />
         </div>
       </>
     );

@@ -3,41 +3,38 @@
 // ======================================================
 // backspaceMode ke 4 possible values:
 //   "full"              -> jitna chaho backspace karo
-//   "none"              -> bilkul allowed nahi (RRB NTPC)
+//   "none"              -> bilkul allowed nahi
 //   "currentWordOnly"   -> sirf abhi wale word tak (RSMSSB, Rajasthan HC)
 //   "currentPlusOneWord"-> current + 1 pichla word tak (UPSSSC)
 //
 // layouts: "inscript" = Mangal Inscript, "gail" = Mangal Remington GAIL,
 //          "krutidev" = Kruti Dev 010 (Remington keys)
 //
+// scoreMethod:
+//   "ssc"    -> SSC jaisa: galat shabd = 1 full mistake (shabd ke hisaab se kata jata hai)
+//   "cpct"   -> CPCT: sirf SAHI shabd gine jate hain, galat shabd par koi deduction nahi
+//   "rsmssb" -> purana RSMSSB hisaab
+//
 // passRule (optional): result screen par PASS/FAIL dikhane ke liye.
-//   Abhi sirf SSC CHSL ke liye bhara hai. Baaki exams ke liye tab jodenge
-//   jab unka official notice se milan ho jaye.
+//   minNetWpm (zaroori), maxErrorPercentUR / maxErrorPercentOther (optional)
 //
 // ------------------------------------------------------
-// SSC CHSL (verified Dec 2026):
-//   - 10 min, Hindi 30 wpm (~9,000 key depressions/hour)
-//   - Hindi sirf Mangal font (2026 notice, para 13.9.13.7 viii)
-//   - Evaluation: SSC "Revised guidelines for evaluation of Typing Test" —
-//     galat shabd = 1 full mistake
-//   - Error limit: UR 7%, baaki 10% (ek secondary source se; official 2026 notice me
-//     limit chhapi nahi hai) — result screen par "check official notice" likha hai
-//   - Backspace: zyadatar sources "allowed" kehte hain
+// VERIFIED (Dec 2026):
+//   SSC CHSL  10 min · Hindi sirf Mangal font · 30 wpm · galat shabd = 1 full mistake
+//             (SSC "Revised guidelines for evaluation of typing test" — ssc.gov.in)
+//             Error limit UR 7% / baaki 10% ek secondary source se.
+//   CPCT      15 min · Hindi 20 NWPM · Mangal Unicode, InScript ya Remington GAIL ·
+//             backspace allowed · NWPM = sahi shabd / minute (galat shabd par deduction nahi).
+//             (Official rulebook portal tak seedha nahi pahuncha — kai practice sites ek jaisa
+//              batati hain; ek site alag formula batati hai.)
+//   RRB NTPC  2026 me typist posts ka typing test HATA diya gaya (RBE 82/2026, 07.10.2026).
+//             Ye entry sirf purane (2025) pattern ki practice ke liye hai.
 //
-// Baaki exams (CPCT, RRB, UPSSSC, RSMSSB, BSSC, High Courts) abhi
-// official notice se milana baaki hai — rules practice sites se liye gaye hain.
+// Baaki exams (UPSSSC, RSMSSB, BSSC, High Courts) abhi official notice se
+// milana baaki hai — unke rules practice sites se liye gaye hain.
 // ======================================================
 
 export const EXAM_CONFIGS = {
-  cpct: {
-    label: "CPCT",
-    fullName: "CPCT (MP Govt.)",
-    durationSeconds: 15 * 60,
-    backspaceMode: "full",
-    layouts: ["gail", "inscript"],
-    contentCategories: ["general", "revenue"],
-    scoreMethod: "ssc",
-  },
   ssc: {
     label: "SSC CHSL",
     fullName: "SSC CHSL (LDC / JSA) — Hindi typing",
@@ -53,13 +50,25 @@ export const EXAM_CONFIGS = {
     },
   },
   rrbntpc: {
-    label: "RRB NTPC",
-    fullName: "Railway RRB NTPC (Junior Clerk / Typist)",
+    label: "RRB NTPC (2025 pattern)",
+    fullName: "RRB NTPC — पुराना pattern (2026 में typing test हटाया गया: RBE 82/2026)",
     durationSeconds: 10 * 60,
     backspaceMode: "none",
     layouts: ["krutidev", "gail"],
     contentCategories: ["railway", "general"],
     scoreMethod: "ssc",
+  },
+  cpct: {
+    label: "CPCT",
+    fullName: "CPCT (MP Govt.)",
+    durationSeconds: 15 * 60,
+    backspaceMode: "full",
+    layouts: ["gail", "inscript"],
+    contentCategories: ["general", "revenue"],
+    scoreMethod: "cpct",
+    passRule: {
+      minNetWpm: 20,
+    },
   },
   upsssc: {
     label: "UPSSSC",
