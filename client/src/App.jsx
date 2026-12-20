@@ -5,6 +5,7 @@ import MultiplayerLobby from './components/MultiplayerLobby';
 import MultiplayerRace from './components/MultiplayerRace';
 import SettingsPanel from './components/SettingsPanel';
 import FeedbackModal from './components/FeedbackModal';
+import ExamMode from './components/ExamMode';
 import ExamHall from './exam/ExamHall';
 import useMultiplayer from './hooks/useMultiplayer.jsx';
 import { THEMES } from './theme';
@@ -12,9 +13,18 @@ import { THEMES } from './theme';
 // PC / laptop = big screen + real mouse. Phones and tablets are NOT counted.
 const DESKTOP_QUERY = '(min-width: 1024px) and (hover: hover) and (pointer: fine)';
 
+// URL se koi parameter padhta hai (jaise ?exam=cpct ya ?room=ABCD)
+function getUrlParam(name) {
+  if (typeof window === 'undefined') return '';
+  return new URLSearchParams(window.location.search).get(name) || '';
+}
+
 export default function App() {
   const [theme, setTheme] = useState('dark');
-  const [page, setPage] = useState('typing');
+  // ?exam=cpct wale link se aaye to seedha Exam Mode (Hindi typing exam) khulta hai
+  const [page, setPage] = useState(() =>
+    getUrlParam('exam') && !getUrlParam('room') ? 'examtyping' : 'typing'
+  );
   // Hindi opens first, every time the site is visited
   const [language, setLanguage] = useState('hi');
   const [slideDir, setSlideDir] = useState('');
@@ -29,10 +39,8 @@ export default function App() {
   const settingsRef = useRef(null);
   const t = THEMES[theme];
 
-  const [autoRoomCode] = useState(() => {
-    const params = new URLSearchParams(window.location.search);
-    return params.get('room') || '';
-  });
+  const [autoRoomCode] = useState(() => getUrlParam('room'));
+  const [autoExam] = useState(() => getUrlParam('exam'));
 
   useEffect(() => {
     if (autoRoomCode) setPage('multiplayer');
@@ -141,9 +149,11 @@ export default function App() {
       ? language === 'en'
         ? 'Typing Test (English)'
         : 'Typing Test (Hindi)'
-      : page === 'exam'
-        ? 'Exam Hall'
-        : 'Multiplayer Race';
+      : page === 'examtyping'
+        ? 'Exam Mode (Hindi typing)'
+        : page === 'exam'
+          ? 'Exam Hall'
+          : 'Multiplayer Race';
 
   // Slide animation class (PC/laptop only; stays empty on first load)
   const slideClass = isDesktop && slideDir ? `lang-slide-${slideDir}` : '';
@@ -381,6 +391,24 @@ export default function App() {
               <HindiTypingTest theme={theme} themeStyles={t} />
             )}
           </div>
+        )}
+
+        {/* Exam Mode (Hindi typing exams) — opened directly from a ?exam=cpct style link */}
+        {page === 'examtyping' && (
+          <ExamMode
+            theme={theme}
+            themeStyles={t}
+            initialExam={autoExam}
+            onExit={() => {
+              // Link wala ?exam= hata do, taaki wapas jaane ke baad URL saaf rahe
+              try {
+                window.history.replaceState({}, '', window.location.pathname);
+              } catch {
+                // ignore
+              }
+              setPage('typing');
+            }}
+          />
         )}
 
         {/* Exam Hall */}
