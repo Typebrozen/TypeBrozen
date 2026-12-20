@@ -104,102 +104,10 @@
     }
     </script>
 
-    <!-- Static content section styling (kept separate from the React app) -->
-    <style>
-      #root { min-height: 100vh; }
-      #about-typehanuman {
-        background: #09090b;
-        color: #d4d4d8;
-        border-top: 1px solid #27272a;
-        padding: 48px 20px 56px;
-        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Devanagari', sans-serif;
-        line-height: 1.7;
-      }
-      #about-typehanuman .wrap { max-width: 760px; margin: 0 auto; }
-      #about-typehanuman h2 { color: #fafafa; font-size: 1.35rem; margin: 0 0 12px; }
-      #about-typehanuman h3 { color: #fafafa; font-size: 1.05rem; margin: 28px 0 8px; }
-      #about-typehanuman p { margin: 0 0 14px; }
-      #about-typehanuman ul { margin: 0 0 14px; padding-left: 20px; }
-      #about-typehanuman li { margin-bottom: 6px; }
-      #about-typehanuman details { border-top: 1px solid #27272a; padding: 12px 0; }
-      #about-typehanuman details:last-of-type { border-bottom: 1px solid #27272a; }
-      #about-typehanuman summary { cursor: pointer; color: #fafafa; font-weight: 600; }
-      #about-typehanuman summary:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 3px; }
-      #about-typehanuman details p { margin: 10px 0 0; }
-    </style>
   </head>
   <body>
     <div id="root"></div>
 
-    <!-- Static content: sits outside #root so React never replaces it, and search engines always see it -->
-    <section id="about-typehanuman">
-      <div class="wrap">
-        <h2>About TypeHanuman</h2>
-        <p>
-          TypeHanuman is a free typing practice website for English and Hindi. It is built for people who
-          prepare for government typing tests as well as anyone who wants to improve their typing speed.
-          No account is needed to start a test.
-        </p>
-
-        <h3>What you can do here</h3>
-        <ul>
-          <li>English typing test with result summary and PDF download</li>
-          <li>Hindi typing test with three layouts (Krutidev 010, Mangal InScript and Mangal Remington GAIL) and a downloadable result</li>
-          <li>Exam mode for CPCT, SSC, RRB NTPC, UPSSSC, RSMSSB, BSSC and High Court Clerk, with the duration, layout and backspace rule set for each exam</li>
-          <li>Custom paragraph practice in both Hindi and English</li>
-          <li>Hindi Notepad for typing practice without a timer</li>
-          <li>Multiplayer typing race in English, with up to 5 players</li>
-          <li>On-screen keyboard guide, beginner and advanced modes, and light, dark and sepia themes</li>
-        </ul>
-
-        <h3>Frequently asked questions</h3>
-
-        <details>
-          <summary>Is TypeHanuman free? Do I need to sign up?</summary>
-          <p>Yes, it is free. You do not need to create an account to take a typing test.</p>
-        </details>
-
-        <details>
-          <summary>How do I take a Hindi typing test online?</summary>
-          <p>Open the Hindi typing test, choose your layout (InScript, Remington GAIL or Krutidev 010), and start typing the passage shown. Your speed and accuracy are shown when the test ends.</p>
-        </details>
-
-        <details>
-          <summary>What is the difference between Krutidev, InScript and Remington GAIL?</summary>
-          <p>They are different Hindi keyboard layouts. InScript is the standard government layout built into most operating systems. Remington GAIL is the layout used on traditional Hindi typewriters. Krutidev 010 is a font-based layout used with legacy Hindi typing software. Which one you need depends on the exam you are preparing for, so check your exam notification.</p>
-        </details>
-
-        <details>
-          <summary>Which layout should I practice for CPCT, SSC or High Court typing exams?</summary>
-          <p>It depends on the exam and the year. Exam mode on TypeHanuman sets a layout and time limit for each supported exam, but always confirm the current rules in the official notification before you appear.</p>
-        </details>
-
-        <details>
-          <summary>How is my typing speed calculated?</summary>
-          <p>TypeHanuman shows net WPM (words per minute), so mistakes reduce your score. Accuracy is tracked at the word level.</p>
-        </details>
-
-        <details>
-          <summary>Can I practice with my own text?</summary>
-          <p>Yes. The custom paragraph option lets you paste your own text in Hindi or English and practice on it.</p>
-        </details>
-
-        <details>
-          <summary>Can I type Hindi without installing a Hindi keyboard?</summary>
-          <p>Yes. The Hindi layouts work inside the website, so you do not need to install a Hindi keyboard or switch your system language.</p>
-        </details>
-
-        <details>
-          <summary>How does the multiplayer race work?</summary>
-          <p>Create or join a race, wait for the other players, and type the same passage as fast as you can. The multiplayer race is currently available in English.</p>
-        </details>
-
-        <details>
-          <summary>How can I report a mistake or suggest a feature?</summary>
-          <p>Use the Feedback button at the top of the site. Reports about layout or exam information mistakes are especially welcome.</p>
-        </details>
-      </div>
-    </section>
 
     <script type="module" src="/src/main.jsx"></script>
 
