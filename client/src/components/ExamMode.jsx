@@ -36,6 +36,20 @@ const PENDING_MARK = /\uE000/g;
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
+// Link se aaye naam (jaise "cpct") ko asli exam key me badalta hai.
+// Na mile to null deta hai, aur tab normal exam list hi dikhti hai.
+function resolveInitialExam(param) {
+  if (!param) return null;
+  const p = String(param).trim().toLowerCase();
+  if (!p) return null;
+  const keys = Object.keys(EXAM_CONFIGS);
+  return (
+    keys.find((k) => k.toLowerCase() === p) ??
+    keys.find((k) => String(EXAM_CONFIGS[k].label || "").toLowerCase() === p) ??
+    null
+  );
+}
+
 // Sirf "krutidev" raw Kruti-Dev keys use karta hai.
 function isRawGlyphLayout(layout) {
   return layout === "krutidev";
@@ -236,8 +250,11 @@ function buildResult(config, state, elapsedMs, backspaces) {
   return { headValue, headLabel, cards, lines, note };
 }
 
-export default function ExamMode({ onExit, theme, themeStyles: t }) {
-  const [examKey, setExamKey] = useState(null);
+export default function ExamMode({ onExit, theme, themeStyles: t, initialExam }) {
+  // Agar link se exam aaya (jaise ?exam=cpct) to wahi exam pehle se chuna hua shuru hoga
+  const [startKey] = useState(() => resolveInitialExam(initialExam));
+
+  const [examKey, setExamKey] = useState(startKey);
   const [layout, setLayout] = useState(null);
   const [chapterIndex, setChapterIndex] = useState(null);
   const [state, setState] = useState(null);
@@ -247,8 +264,11 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
   const backspaceCountRef = useRef(0);
 
   // ── Navigation history (browser jaisa Back / Forward) ──
-  const [history, setHistory] = useState([ROOT_ENTRY]);
-  const [pos, setPos] = useState(0);
+  // Link se aaye to history me [exam list, chuna hua exam] hoti hai, taaki Back dabane par exam list mile
+  const [history, setHistory] = useState(() =>
+    startKey ? [ROOT_ENTRY, { examKey: startKey, layout: null, chapterIndex: null }] : [ROOT_ENTRY]
+  );
+  const [pos, setPos] = useState(() => (startKey ? 1 : 0));
 
   const config = examKey ? EXAM_CONFIGS[examKey] : null;
   const needsLayoutChoice = config && config.layouts.length > 1;
