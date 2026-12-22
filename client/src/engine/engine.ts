@@ -181,35 +181,61 @@ export function computeStats(state: EngineState, elapsedMs: number): Stats {
 
 // ======================================================
 // SSC-style scoring (SSC "Revised guidelines for evaluation of Typing Test")
-//   - Har galat / chhoota / extra shabd = 1 FULL mistake (poora shabd kata)
-//   - Hindi me capital/small ki half-mistake lagu nahi hoti
-//   - Adhoora shabd (time khatam hone par) bhi 1 full mistake
-//   - 5 key depressions = 1 shabd
-//   Net WPM   = (key depressions / 5 - full mistakes) / minutes
-//   Error %   = full mistakes / (key depressions / 5) x 100
-// NOTE: key depressions yahan characters (+ Space) se ginti hui hain —
-// kuch aksharon me ek key kai Unicode characters banati hai, isliye ye
-// ginti asli keystroke-ginti se thodi alag ho sakti hai.
+//
+//   FULL mistake (1)  : galat / chhoota / extra shabd, spelling galti, repetition,
+//                       adhoora shabd (time khatam hone par)
+//   HALF mistake (0.5): punctuation chhoota / jodha / badla hua
+//                       (Hindi me capital/small wali half-mistake lagu nahi hoti)
+//
+//   E (errors)  = F + 0.5 x H
+//   Net WPM     = (key depressions / 5 - E) / minutes
+//   Error %     = E / (key depressions / 5) x 100
+//
+// LIMIT: engine shabd-ba-shabd milata hai, isliye half mistake me sirf
+// "sirf punctuation ka fark" pakad paata hai. Spacing error, shabdon ka ulta
+// hona (transposition) aur paragraph me Tab/space abhi nahi pakde jate.
+//
+// NOTE: key depressions yahan characters (+ Space) se ginti hui hain — kuch
+// aksharon me ek key kai Unicode characters banati hai, isliye ye ginti asli
+// keystroke-ginti se thodi alag ho sakti hai.
 // ======================================================
 export interface SscStats {
   keyDepressions: number;
   grossWords: number;
   fullMistakes: number;
+  halfMistakes: number;
+  errors: number; // E = F + 0.5 H
   grossWpm: number;
   netWpm: number;
   errorPercent: number;
 }
 
+const PUNCTUATION = /[।॥,.;:!?'"‘’“”()\[\]{}\-–—…\/\\]/g;
+
+function stripPunctuation(s: string): string {
+  return norm(s).replace(PUNCTUATION, "");
+}
+
 export function computeSscStats(state: EngineState, elapsedMs: number): SscStats {
   const pending = norm(state.typed);
   const target = state.words[state.wordIndex] ?? "";
-  const pendingMistake = pending.length > 0 && pending !== target ? 1 : 0;
 
-  let fullMistakes = pendingMistake;
-  for (const r of state.wordResults) {
-    if (r === "incorrect") fullMistakes++;
-  }
+  // Adhoora shabd (time khatam hote waqt) hamesha FULL mistake
+  let fullMistakes = pending.length > 0 && pending !== target ? 1 : 0;
+  let halfMistakes = 0;
 
+  state.words.forEach((word, idx) => {
+    if (state.wordResults[idx] !== "incorrect") return;
+    const typed = state.typedHistory[idx] ?? "";
+    // Sirf punctuation ka fark => HALF mistake, warna FULL
+    if (stripPunctuation(typed) === stripPunctuation(word)) {
+      halfMistakes++;
+    } else {
+      fullMistakes++;
+    }
+  });
+
+  const errors = fullMistakes + halfMistakes * 0.5;
   const keyDepressions = state.totalCharsTyped + pending.length;
   const grossWords = keyDepressions / 5;
   const minutes = elapsedMs / 60000;
@@ -220,8 +246,10 @@ export function computeSscStats(state: EngineState, elapsedMs: number): SscStats
     keyDepressions,
     grossWords: round2(grossWords),
     fullMistakes,
+    halfMistakes,
+    errors: round2(errors),
     grossWpm: minutes > 0 ? round2(grossWords / minutes) : 0,
-    netWpm: minutes > 0 ? round2(Math.max(0, grossWords - fullMistakes) / minutes) : 0,
-    errorPercent: grossWords > 0 ? round2((fullMistakes / grossWords) * 100) : 0,
+    netWpm: minutes > 0 ? round2(Math.max(0, grossWords - errors) / minutes) : 0,
+    errorPercent: grossWords > 0 ? round2((errors / grossWords) * 100) : 0,
   };
 }
