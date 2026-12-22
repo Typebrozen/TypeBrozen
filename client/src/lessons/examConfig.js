@@ -16,6 +16,7 @@
 //   "cpct"      -> sirf SAHI shabd gine jate hain, galat shabd par koi deduction nahi
 //   "rssbMarks" -> RSSB LDC: marks = sahi shabd x marksPerWord (max `maxMarks`), qualify = `qualifyMarks`
 //   "ahcMarks"  -> Allahabad HC: pehle `passageWords` shabd hi gine jate hain; marks = sahi shabd x marksPerWord
+//   "mphcMarks" -> MP High Court JJA: marks = maxMarks - 0.5 x (galat + chhoote shabd) - 0.1 x Backspace presses
 //   "rsmssb"    -> purana hisaab (ab koi exam use nahi karta)
 //
 // passRule (optional): result screen par PASS/FAIL dikhane ke liye.
@@ -35,13 +36,19 @@
 //   RSSB Informatics Assistant  15 min · Hindi 20 CWPM · DevLys 010 (scoring par sources me takraav).
 //   BSSC Inter Level  10 min · Hindi 30 WPM · Mangal: InScript ya GAIL · backspace allowed · Full/Half mistake.
 //   BSSC Stenographer 10 min · Hindi 30 WPM (300 shabd) · Mangal, SIRF GAIL · typing me max 1.5% error.
-//   Allahabad HC (Junior Assistant)  10 min · Hindi 25 WPM net · Mangal, SIRF InScript (notice me verbatim) ·
-//             250 shabd ka paragraph · 25 marks · har galti = 1 FULL mistake (half nahi) = 0.1 mark ·
-//             har bhasha me kam se kam 10/25 marks. Backspace ka rule saaf nahi mila.
-//   Patna HC (Computer Operator-cum-Typist)  10 min · Hindi 30 WPM (300 shabd) · Mangal, SIRF Remington GAIL
-//             (notice PHC/02/2026 me likha) · Hindi me kam se kam 85% accuracy. Backspace ka rule saaf nahi mila.
+//   Allahabad HC (Junior Assistant)  10 min · Hindi 25 WPM net · SIRF InScript · 250 shabd · 25 marks ·
+//             har galti = 1 full mistake = 0.1 mark · har bhasha me kam se kam 10/25 marks.
+//   Patna HC (Computer Operator-cum-Typist)  10 min · Hindi 30 WPM (300 shabd) · SIRF Remington GAIL ·
+//             Hindi me kam se kam 85% accuracy.
 //   Rajasthan HC (LDC / JJA / JA)  Hindi speed test 5 min · SIRF Kruti Dev 010 · kam se kam 8,000 KDPH
 //             (= 26.67 WPM) · backspace sirf maujooda shabd. Marks ka exact formula nahi mila.
+//   MP High Court JJA (2024 advt, 818/Exam/2024)  Hindi 300 shabd, 10 min, 40 marks · Mangal, Remington GAIL ·
+//             evaluation CPCT criteria se · har galat/chhoota shabd 0.50 marks, har Backspace press 0.10 marks ·
+//             backspace allowed (unrestricted) · fixed WPM / qualifying marks advertisement me nahi di gayi
+//             (kuch sites 20/40 marks batati hain — notice se alag).
+//
+// Delhi High Court JJA/Restorer (2026): sirf ENGLISH typing (35 WPM, 10 min, characters with space,
+// 3% mistakes, qualifying) — Hindi typing nahi hai, isliye Hindi Exam Mode me nahi jodi gayi.
 // ======================================================
 
 export const EXAM_CONFIGS = {
@@ -188,6 +195,21 @@ export const EXAM_CONFIGS = {
     scoreMethod: "ssc",
     passRule: {
       minNetWpm: 26.67, // 8,000 KDPH = 26.67 WPM
+    },
+  },
+  mphcjja: {
+    label: "MP High Court JJA",
+    fullName: "MP High Court Junior Judicial Assistant — Hindi typing (sirf GAIL)",
+    durationSeconds: 10 * 60,
+    backspaceMode: "full",
+    layouts: ["gail"],
+    contentCategories: ["court", "general"],
+    scoreMethod: "mphcMarks",
+    scoring: {
+      passageWords: 300,
+      maxMarks: 40,
+      perWrongWord: 0.5,
+      perBackspace: 0.1,
     },
   },
 };

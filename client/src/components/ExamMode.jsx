@@ -72,7 +72,8 @@ function buildLoopedParagraph(chapterText, durationSeconds) {
 }
 
 // Result screen ke liye: exam ke scoring ke hisaab se saari cheezein ek jagah banata hai
-function buildResult(config, state, elapsedMs) {
+// backspaces = test ke dauran Backspace dabane ki ginti (sirf MP HC me kaam aati hai)
+function buildResult(config, state, elapsedMs, backspaces) {
   const method = config.scoreMethod;
   const scoredMs = Math.min(elapsedMs, state.durationMs);
   const minutes = scoredMs / 60000;
@@ -192,6 +193,36 @@ function buildResult(config, state, elapsedMs) {
     lines.push({ ok: marks >= qualify, text: `Marks: ${marks} / ${qualify} (har bhasha me qualifying minimum)` });
     speedLine(netSpeed, "WPM");
     note = `Is exam me paragraph ke sirf pehle ${cap} shabd gine jate hain. Har galti 1 full mistake hai (${per} marks).`;
+  } else if (method === "mphcMarks") {
+    // MP High Court JJA: marks = maxMarks - perWrongWord x (galat + chhoote shabd) - perBackspace x Backspace presses
+    // Paragraph ke sirf pehle `passageWords` shabd gine jate hain; jo shabd type hi nahi hue wo "chhoote" hain.
+    const cap = config.scoring?.passageWords ?? 300;
+    const maxMarks = config.scoring?.maxMarks ?? 40;
+    const perWord = config.scoring?.perWrongWord ?? 0.5;
+    const perBs = config.scoring?.perBackspace ?? 0.1;
+    const n = Math.min(cap, state.wordResults.length);
+    let correct = 0;
+    let wrong = 0;
+    for (let i = 0; i < n; i++) {
+      if (state.wordResults[i] === "correct") correct++;
+      else if (state.wordResults[i] === "incorrect") wrong++;
+    }
+    const missed = Math.max(0, cap - correct - wrong);
+    const wordDeduction = (wrong + missed) * perWord;
+    const bsDeduction = backspaces * perBs;
+    const marks = round2(Math.max(0, maxMarks - wordDeduction - bsDeduction));
+    headValue = marks;
+    headLabel = `Marks (${maxMarks} me se)`;
+    cards.push(
+      { value: correct, label: "Sahi Shabd" },
+      { value: wrong, label: "Galat Shabd", bad: true },
+      { value: missed, label: "Chhoote Shabd", bad: true },
+      { value: backspaces, label: "Backspace Presses", bad: true },
+      { value: minutes > 0 ? round2(correct / minutes) : 0, label: "NWPM (sahi shabd / min)" }
+    );
+    note =
+      `Is exam me har galat ya chhoote shabd par ${perWord} marks aur har Backspace press par ${perBs} marks kat'te hain ` +
+      `(kate: ${round2(wordDeduction)} + ${round2(bsDeduction)}). Qualifying minimum advertisement me nahi diya gaya — notice se milayein.`;
   } else {
     // Purana hisaab (ab koi exam use nahi karta)
     const old = computeStats(state, elapsedMs);
@@ -211,6 +242,9 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
   const [chapterIndex, setChapterIndex] = useState(null);
   const [state, setState] = useState(null);
   const [now, setNow] = useState(() => Date.now());
+
+  // Backspace dabane ki ginti (MP HC me har press par 0.10 marks kat'te hain)
+  const backspaceCountRef = useRef(0);
 
   // ── Navigation history (browser jaisa Back / Forward) ──
   const [history, setHistory] = useState([ROOT_ENTRY]);
@@ -280,6 +314,7 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
       }
     }
 
+    backspaceCountRef.current = 0;
     setExamKey(entry.examKey);
     setLayout(entry.layout);
     setChapterIndex(nextIdx);
@@ -332,6 +367,7 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
     if (!examKey || chapterIndex === null) return;
     const cfg = EXAM_CONFIGS[examKey];
     const chapter = chapters[chapterIndex];
+    backspaceCountRef.current = 0;
     setState(createInitialState(buildLoopedParagraph(prepareChapterText(chapter.text, activeLayout), cfg.durationSeconds), cfg.durationSeconds * 1000));
     setNow(Date.now());
   }, [examKey, chapterIndex, chapters, activeLayout]);
@@ -363,6 +399,8 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
 
       if (e.code === "Backspace") {
         if (config.backspaceMode === "none") return;
+        // Har Backspace press ginte hain (MP HC me 0.10 marks per press)
+        backspaceCountRef.current += 1;
         setState((prev) =>
           prev.typed.length > 0
             ? backspace(prev)
@@ -571,7 +609,7 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
 
   // ── SCREEN 4: Result ──
   if (state.finished) {
-    const result = buildResult(config, state, elapsedMs);
+    const result = buildResult(config, state, elapsedMs, backspaceCountRef.current);
 
     return (
       <div className="flex flex-col items-center gap-6 max-w-2xl mx-auto w-full py-8">
@@ -666,6 +704,7 @@ export default function ExamMode({ onExit, theme, themeStyles: t }) {
         {config.backspaceMode === "none" && "बंद"}
         {config.backspaceMode === "currentWordOnly" && "सिर्फ मौजूदा शब्द तक (Space के बाद lock)"}
         {config.backspaceMode === "currentPlusOneWord" && "मौजूदा + 1 पिछला शब्द"}
+        {config.scoreMethod === "mphcMarks" && " · हर Backspace पर 0.10 अंक कटते हैं"}
       </p>
       {activeLayout === "gail" && (
         <p className={`text-center text-xs ${t.textMuted}`}>
