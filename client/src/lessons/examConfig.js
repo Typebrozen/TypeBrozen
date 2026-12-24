@@ -16,7 +16,7 @@
 //   "cpct"      -> sirf SAHI shabd gine jate hain, galat shabd par koi deduction nahi
 //   "rssbMarks" -> RSSB LDC: marks = sahi shabd x marksPerWord (max `maxMarks`), qualify = `qualifyMarks`
 //   "ahcMarks"  -> Allahabad HC: pehle `passageWords` shabd hi gine jate hain; marks = sahi shabd x marksPerWord
-//   "mphcMarks" -> MP High Court JJA: marks = maxMarks - 0.5 x (galat + chhoote shabd) - 0.1 x Backspace presses
+//   "mphcMarks" -> MP High Court (JJA / Assistant Gr-3): marks = maxMarks - 0.5 x (galat + chhoote shabd) - 0.1 x Backspace presses
 //   "rsmssb"    -> purana hisaab (ab koi exam use nahi karta)
 //
 // passRule (optional): result screen par PASS/FAIL dikhane ke liye.
@@ -46,6 +46,10 @@
 //             evaluation CPCT criteria se · har galat/chhoota shabd 0.50 marks, har Backspace press 0.10 marks ·
 //             backspace allowed (unrestricted) · fixed WPM / qualifying marks advertisement me nahi di gayi
 //             (kuch sites 20/40 marks batati hain — notice se alag).
+//   MP High Court Assistant Grade-3 (advt 614/2026, 1174 posts)  Hindi skill test ~350 shabd, 10 min, 50 marks ·
+//             SIRF Remington GAIL · unrestricted mode (Delete/Arrow/Mouse band, sirf Backspace) ·
+//             har galat/chhoota shabd 0.50 marks, har Backspace press 0.10 marks · skill test hi final merit tay karta hai ·
+//             qualifying: UR/OBC 55% (27.5), EWS 49.5%, SC 45%, ST/PwD 40% (kai secondary sources se, notice se milayein).
 //
 // Delhi High Court JJA/Restorer (2026): sirf ENGLISH typing (35 WPM, 10 min, characters with space,
 // 3% mistakes, qualifying) — Hindi typing nahi hai, isliye Hindi Exam Mode me nahi jodi gayi.
@@ -210,6 +214,22 @@ export const EXAM_CONFIGS = {
       maxMarks: 40,
       perWrongWord: 0.5,
       perBackspace: 0.1,
+    },
+  },
+  mphcag3: {
+    label: "MP HC Assistant Gr-3",
+    fullName: "MP High Court Assistant Grade-III (2026) — Hindi typing skill test (sirf GAIL)",
+    durationSeconds: 10 * 60,
+    backspaceMode: "full",
+    layouts: ["gail"],
+    contentCategories: ["court", "general"],
+    scoreMethod: "mphcMarks",
+    scoring: {
+      passageWords: 350,
+      maxMarks: 50,
+      perWrongWord: 0.5,
+      perBackspace: 0.1,
+      qualifyMarks: 27.5, // UR / OBC: 55% of 50. Baaki categories result note me likhi hain
     },
   },
 };

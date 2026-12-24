@@ -234,9 +234,20 @@ function buildResult(config, state, elapsedMs, backspaces) {
       { value: backspaces, label: "Backspace Presses", bad: true },
       { value: minutes > 0 ? round2(correct / minutes) : 0, label: "NWPM (sahi shabd / min)" }
     );
+    const qualifyMarks = config.scoring?.qualifyMarks;
+    if (qualifyMarks !== undefined) {
+      // Assistant Gr-3: UR/OBC ke liye 55% (27.5 / 50). Baaki categories note me likhi hain.
+      lines.push({
+        ok: marks >= qualifyMarks,
+        text: `Marks: ${marks} / ${qualifyMarks} (UR / OBC ke liye qualifying minimum)`,
+      });
+    }
     note =
       `Is exam me har galat ya chhoote shabd par ${perWord} marks aur har Backspace press par ${perBs} marks kat'te hain ` +
-      `(kate: ${round2(wordDeduction)} + ${round2(bsDeduction)}). Qualifying minimum advertisement me nahi diya gaya — notice se milayein.`;
+      `(kate: ${round2(wordDeduction)} + ${round2(bsDeduction)}). ` +
+      (qualifyMarks !== undefined
+        ? "Qualifying: UR/OBC 55%, EWS 49.5%, SC 45%, ST/PwD 40% — apni notification se milayein."
+        : "Qualifying minimum advertisement me nahi diya gaya — notice se milayein.");
   } else {
     // Purana hisaab (ab koi exam use nahi karta)
     const old = computeStats(state, elapsedMs);
