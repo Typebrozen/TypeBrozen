@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import {
   createInitialState,
   appendChar,
@@ -556,6 +556,16 @@ export default function ExamMode({ onExit, theme, themeStyles: t, initialExam })
   );
 
   // ── SCREEN 1: Exam picker ──
+  const passageWords = useMemo(
+    () =>
+      state?.words.map((word, idx) => (
+        <span key={idx} ref={idx === state.wordIndex ? activeWordRef : null}>
+          {word}{" "}
+        </span>
+      )),
+    [state?.words, state?.wordIndex]
+  );
+
   if (!config) {
     return (
       <div className="flex flex-col gap-3 max-w-2xl mx-auto w-full py-8">
@@ -758,11 +768,7 @@ export default function ExamMode({ onExit, theme, themeStyles: t, initialExam })
           style={{ fontFamily, maxHeight: "7.5rem" }}
         >
           <span className={t.untyped}>
-            {state.words.map((word, idx) => (
-              <span key={idx} ref={idx === state.wordIndex ? activeWordRef : null}>
-                {word}{" "}
-              </span>
-            ))}
+            {passageWords}
           </span>
         </div>
       </div>

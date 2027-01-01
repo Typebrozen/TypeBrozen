@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useLayoutEffect, useState, useCallback, useRef, useMemo, memo, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { createInitialState, appendChar, setTyped, backspace, commitWord, checkTimeout, computeStats } from "../engine/engine";
 import { toGraphemeSpans } from "../engine/graphemes";
@@ -11,9 +11,10 @@ import { MANGAL_KEYMAP, NUKTA_KEYMAP, MANGAL_ALTGR_SHIFT_KEYMAP } from "../layou
 import { resolveGailKey, gailLabelInfo, gailApply, gailPlan } from "../layouts/gail-engine";
 import { HINDI_PARAGRAPHS, KRUTIDEV_PARAGRAPHS } from "../lessons/HindiParagraphs";
 import VirtualKeyboard from "./VirtualKeyboard";
-import ExamMode from "./ExamMode";
-import Notepad from "./Notepad";
-import { downloadResultPdf } from "../utils/downloadPdf";
+const Keyboard = memo(VirtualKeyboard);
+const ExamMode = lazy(() => import("./ExamMode"));
+const Notepad = lazy(() => import("./Notepad"));
+
 import {
   playKeySound,
   playWrongSound,
@@ -69,7 +70,7 @@ const MODE_TRANSITION_STYLE = `
     }
   }
   .mode-fade-in {
-    animation: modeFadeSlideIn 0.32s ease-out both;
+    animation: modeFadeSlideIn 0.12s ease-out both;
   }
   @keyframes comboPop {
     0% { transform: scale(0.7); opacity: 0.4; }
@@ -277,7 +278,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
   useEffect(() => {
     let cancelled = false;
     let i = 0;
-    const CHUNK = 5;
+    const CHUNK = 1;
     const step = () => {
       if (cancelled) return;
       const end = Math.min(i + CHUNK, HINDI_PARAGRAPHS.length);
@@ -313,7 +314,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
         { opacity: 0.25, transform: "translateY(10px)" },
         { opacity: 1, transform: "translateY(0)" },
       ],
-      { duration: 320, easing: "ease-out" }
+      { duration: 120, easing: "ease-out" }
     );
   }, [mode]);
 
@@ -406,63 +407,8 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
   // 1) button me animation turant shuru  2) bhaari kaam (mode + naya paragraph) uske baad
   // 3) font ready + screen par aa jaye tab animation 100% hokar gayab.
   const handleSelectMode = (newMode) => {
-    // Wahi layout dobara dabane par bas naya paragraph, animation ki zaroorat nahi
-    if (newMode === mode) {
-      reset(selectedTime, newMode);
-      return;
-    }
-
-    const token = ++switchTokenRef.current;
-    switchTimersRef.current.forEach(clearTimeout);
-    switchTimersRef.current = [];
-    const later = (fn, ms) => {
-      const id = setTimeout(fn, ms);
-      switchTimersRef.current.push(id);
-    };
-    const isStale = () => token !== switchTokenRef.current;
-
-    const startedAt = Date.now();
-    setLoadingMode(newMode);
-    setLoadPhase("loading");
-
-    // Animation ko pehle paint hone do, phir bhaari kaam shuru
-    requestAnimationFrame(() =>
-      later(() => {
-        if (isStale()) return;
-
-        setMode(newMode);
-        reset(selectedTime, newMode);
-
-        const probe = FONT_PROBES[newMode];
-        const fontReady =
-          typeof document !== "undefined" && document.fonts && document.fonts.load
-            ? document.fonts.load(probe[0], probe[1]).catch(() => {})
-            : Promise.resolve();
-
-        fontReady.then(() => {
-          // 2 frame ruko taaki naya passage + keyboard screen par paint ho chuke hon
-          requestAnimationFrame(() =>
-            requestAnimationFrame(() => {
-              if (isStale()) return;
-              const wait = Math.max(0, MIN_BAR_MS - (Date.now() - startedAt));
-              later(() => {
-                if (isStale()) return;
-                setLoadPhase("done");
-                later(() => {
-                  if (isStale()) return;
-                  setLoadPhase("fade");
-                  later(() => {
-                    if (isStale()) return;
-                    setLoadPhase("idle");
-                    setLoadingMode(null);
-                  }, 300);
-                }, 250);
-              }, wait);
-            })
-          );
-        });
-      }, 40)
-    );
+    setMode(newMode);
+    reset(selectedTime, newMode);
   };
 
   // Time <-> Custom badalna. Hamesha naya random paragraph banta hai
@@ -540,9 +486,10 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
     setNow(Date.now());
   };
 
-  const handleDownloadPdf = (stats) => {
+  const handleDownloadPdf = async (stats) => {
     setDownloadingPdf(true);
     try {
+      const { downloadResultPdf } = await import("../utils/downloadPdf");
       downloadResultPdf({
         title: "TypeHanuman — Practice Report",
         meta: `${MODE_LABELS[mode]} · ${Math.round(state.durationMs / 60000)} min`,
@@ -736,13 +683,23 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
       )
     : null;
 
+  const nextKeyInfo = useMemo(() => {
+    const activeWord = state.words[state.wordIndex] ?? "";
+    if (mode === "gail") return getGailNextKey(activeWord, state.typed);
+    if (state.typed === activeWord) return { label: " ", shift: false };
+    if (isOffTrack(activeWord, state.typed)) return { label: "Backspace", shift: false };
+    return mode === "krutidev"
+      ? getNextKrutiKeyInfo(activeWord[state.typed.length])
+      : getNextKeyInfo(activeWord.slice(state.typed.length));
+  }, [mode, state.words, state.wordIndex, state.typed]);
+
   if (showExam) {
     return (
       <>
         {headerButtons}
         <div className="mode-fade-in">
           <style>{MODE_TRANSITION_STYLE}</style>
-          <ExamMode onExit={() => setShowExam(false)} theme={theme} themeStyles={t} />
+          <Suspense fallback={null}><ExamMode onExit={() => setShowExam(false)} theme={theme} themeStyles={t} /></Suspense>
         </div>
       </>
     );
@@ -754,12 +711,9 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
         {headerButtons}
         <div className="mode-fade-in">
           <style>{MODE_TRANSITION_STYLE}</style>
-          <Notepad
+          <Suspense fallback={null}><Notepad
             onExit={() => setShowNotepad(false)}
-            onCustom={openCustomFromNotepad}
-            theme={theme}
-            themeStyles={t}
-          />
+            onCustom={openCustomFromNotepad} theme={theme} themeStyles={t} /></Suspense>
         </div>
       </>
     );
@@ -845,18 +799,6 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
   }
 
   // ── TYPING SCREEN ──
-  const activeWord = state.words[state.wordIndex] ?? "";
-  const nextKeyInfo =
-    mode === "gail"
-      ? getGailNextKey(activeWord, state.typed)
-      : state.typed === activeWord
-      ? { label: " ", shift: false }
-      : isOffTrack(activeWord, state.typed)
-      ? { label: "Backspace", shift: false } // galat key dab gayi — pehle mitao
-      : mode === "krutidev"
-      ? getNextKrutiKeyInfo(activeWord[state.typed.length])
-      : getNextKeyInfo(activeWord.slice(state.typed.length));
-
   const remainingSeconds = state.startTime
     ? Math.max(0, Math.ceil((state.durationMs - elapsedMs) / 1000))
     : Math.round(state.durationMs / 1000);
@@ -1084,7 +1026,7 @@ export default function HindiTypingTest({ theme, themeStyles: t }) {
               </div>
             </div>
 
-            <VirtualKeyboard nextKey={nextKeyInfo} mode={mode === "gail" ? "gailu" : mode} theme={theme} themeStyles={t} />
+            <Keyboard nextKey={nextKeyInfo} mode={mode === "gail" ? "gailu" : mode} theme={theme} themeStyles={t} />
 
             {customNotice && (
               <p className={`text-center text-xs ${t.textMuted}`}>{customNotice}</p>

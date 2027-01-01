@@ -1,14 +1,16 @@
-import { useState, useEffect, useRef } from 'react';
-import TypingTest from './components/TypingTest';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import HindiTypingTest from './components/HindiTypingTest';
-import MultiplayerLobby from './components/MultiplayerLobby';
-import MultiplayerRace from './components/MultiplayerRace';
 import SettingsPanel from './components/SettingsPanel';
-import FeedbackModal from './components/FeedbackModal';
-import ExamMode from './components/ExamMode';
-import ExamHall from './exam/ExamHall';
 import useMultiplayer from './hooks/useMultiplayer.jsx';
 import { THEMES } from './theme';
+
+// Baaki screens zaroorat par load hoti hain, taaki site jaldi khule
+const TypingTest = lazy(() => import('./components/TypingTest'));
+const MultiplayerLobby = lazy(() => import('./components/MultiplayerLobby'));
+const MultiplayerRace = lazy(() => import('./components/MultiplayerRace'));
+const FeedbackModal = lazy(() => import('./components/FeedbackModal'));
+const ExamMode = lazy(() => import('./components/ExamMode'));
+const ExamHall = lazy(() => import('./exam/ExamHall'));
 
 // PC / laptop = big screen + real mouse. Phones and tablets are NOT counted.
 const DESKTOP_QUERY = '(min-width: 1024px) and (hover: hover) and (pointer: fine)';
@@ -38,6 +40,17 @@ export default function App() {
   const [visitorTotal, setVisitorTotal] = useState(null);
   const settingsRef = useRef(null);
   const t = THEMES[theme];
+
+  // Page khulne ke baad baaki screens background me load, taaki switch turant ho
+  useEffect(() => {
+    const id = setTimeout(() => {
+      import('./components/TypingTest');
+      import('./components/ExamMode');
+      import('./components/Notepad');
+      import('./components/FeedbackModal');
+    }, 2500);
+    return () => clearTimeout(id);
+  }, []);
 
   const [autoRoomCode] = useState(() => getUrlParam('room'));
   const [autoExam] = useState(() => getUrlParam('exam'));
@@ -161,24 +174,8 @@ export default function App() {
   return (
     <div className={`min-h-screen font-mono flex flex-col ${t.bg} ${t.text}`}>
 
-      {/* Logo animations: continuous glow, one-time bounce-in on load, hover scale on "Hanuman" */}
+      {/* Logo: static glow, one-time bounce-in on load, hover scale */}
       <style>{`
-        @keyframes typeGlow {
-          0%, 100% {
-            text-shadow: 0 0 4px rgba(255,255,255,0.6), 0 0 10px rgba(255,255,255,0.35);
-          }
-          50% {
-            text-shadow: 0 0 10px rgba(255,255,255,0.9), 0 0 22px rgba(255,255,255,0.55);
-          }
-        }
-        @keyframes hanumanGlow {
-          0%, 100% {
-            text-shadow: 0 0 2px rgba(234,179,8,0.35), 0 0 5px rgba(234,179,8,0.2);
-          }
-          50% {
-            text-shadow: 0 0 4px rgba(234,179,8,0.5), 0 0 8px rgba(234,179,8,0.3);
-          }
-        }
         @keyframes logoBounceIn {
           0% {
             transform: scale(0.3);
@@ -199,21 +196,19 @@ export default function App() {
         }
         .glow-type {
           display: inline-block;
-          animation: typeGlow 2s ease-in-out infinite;
+          text-shadow: 0 0 6px rgba(255,255,255,0.6);
           transition: transform 0.25s ease;
         }
         .glow-type:hover {
           transform: scale(1.12);
-          animation-duration: 0.6s;
         }
         .glow-hanuman {
           display: inline-block;
-          animation: hanumanGlow 2s ease-in-out infinite;
+          text-shadow: 0 0 4px rgba(234,179,8,0.4);
           transition: transform 0.25s ease;
         }
         .glow-hanuman:hover {
           transform: scale(1.12);
-          animation-duration: 0.6s;
         }
         .logo-bounce-in {
           display: inline-block;
@@ -246,9 +241,9 @@ export default function App() {
           from { transform: scale(0.85); opacity: 0; }
           to   { transform: scale(1);    opacity: 1; }
         }
-        .lang-slide-right { animation: langSlideRight 0.32s ease-out both; }
-        .lang-slide-left  { animation: langSlideLeft 0.32s ease-out both; }
-        .lang-label-pop   { display: inline-block; animation: langLabelPop 0.25s ease-out both; }
+        .lang-slide-right { animation: langSlideRight 0.12s ease-out both; }
+        .lang-slide-left  { animation: langSlideLeft 0.12s ease-out both; }
+        .lang-label-pop   { display: inline-block; animation: langLabelPop 0.12s ease-out both; }
         @media (prefers-reduced-motion: reduce) {
           .lang-slide-right, .lang-slide-left, .lang-label-pop { animation: none; }
         }
@@ -329,12 +324,12 @@ export default function App() {
         </div>
       </header>
 
-      {/* Language Toggle — centered, only on typing page, sits right above the typing test's own controls */}
+      {/* Language Toggle — centered, only on typing page */}
       {page === 'typing' && isDesktop && (
-        // PC / laptop: ONE button. Double click switches Hindi <-> English.
+        // PC / laptop: ONE button. Single click switches Hindi <-> English.
         <div className="flex justify-center pb-2">
           <button
-            onDoubleClick={switchLanguage}
+            onClick={switchLanguage}
             className={`btn-hover select-none px-5 py-1.5 rounded-lg text-sm font-medium transition-colors ${t.activebtn}`}
             style={{ fontFamily: "'Noto Sans Devanagari', sans-serif" }}
           >
@@ -364,15 +359,7 @@ export default function App() {
         </div>
       )}
 
-      {/*
-        Page shell: [gutter] [content, capped width] [gutter].
-        On phones/small laptops there's no room for gutters, so they
-        shrink to zero and content gets the full screen — nothing wasted,
-        nothing cut off. On a big monitor or TV, content stays a
-        comfortable, readable width in the center, and the leftover space
-        on both sides is exactly where future ad slots go — no rework
-        needed later, just fill those columns when ready.
-      */}
+      {/* Page shell: [gutter] [content, capped width] [gutter] */}
       <main
         className="flex-1 grid"
         style={{ gridTemplateColumns: "minmax(0,1fr) min(100%, 64rem) minmax(0,1fr)" }}
@@ -380,67 +367,69 @@ export default function App() {
         <div aria-hidden="true" />
 
         <div className="flex flex-col px-4 pb-6 min-w-0" style={{ overflowX: 'clip' }}>
+          <Suspense fallback={<p className="text-center py-8 opacity-70">Loading…</p>}>
 
-        {/* Typing Pages (wrapped so the slide animation plays on every language switch) */}
-        {page === 'typing' && (
-          <div key={language} className={slideClass}>
-            {language === 'en' && (
-              <TypingTest theme={theme} themeStyles={t} />
+            {/* Typing Pages (wrapped so the slide animation plays on every language switch) */}
+            {page === 'typing' && (
+              <div key={language} className={slideClass}>
+                {language === 'en' && (
+                  <TypingTest theme={theme} themeStyles={t} />
+                )}
+                {language === 'hi' && (
+                  <HindiTypingTest theme={theme} themeStyles={t} />
+                )}
+              </div>
             )}
-            {language === 'hi' && (
-              <HindiTypingTest theme={theme} themeStyles={t} />
+
+            {/* Exam Mode (Hindi typing exams) — opened directly from a ?exam=cpct style link */}
+            {page === 'examtyping' && (
+              <ExamMode
+                theme={theme}
+                themeStyles={t}
+                initialExam={autoExam}
+                onExit={() => {
+                  // Link wala ?exam= hata do, taaki wapas jaane ke baad URL saaf rahe
+                  try {
+                    window.history.replaceState({}, '', window.location.pathname);
+                  } catch {
+                    // ignore
+                  }
+                  setPage('typing');
+                }}
+              />
             )}
-          </div>
-        )}
 
-        {/* Exam Mode (Hindi typing exams) — opened directly from a ?exam=cpct style link */}
-        {page === 'examtyping' && (
-          <ExamMode
-            theme={theme}
-            themeStyles={t}
-            initialExam={autoExam}
-            onExit={() => {
-              // Link wala ?exam= hata do, taaki wapas jaane ke baad URL saaf rahe
-              try {
-                window.history.replaceState({}, '', window.location.pathname);
-              } catch {
-                // ignore
-              }
-              setPage('typing');
-            }}
-          />
-        )}
+            {/* Exam Hall */}
+            {page === 'exam' && (
+              <ExamHall
+                theme={theme}
+                themeStyles={t}
+                onBack={() => setPage('typing')}
+              />
+            )}
 
-        {/* Exam Hall */}
-        {page === 'exam' && (
-          <ExamHall
-            theme={theme}
-            themeStyles={t}
-            onBack={() => setPage('typing')}
-          />
-        )}
+            {/* Multiplayer */}
+            {page === 'multiplayer' && !isInRace && (
+              <MultiplayerLobby
+                theme={theme} themeStyles={t} myId={myId}
+                connected={connected} roomState={roomState} error={error}
+                createRoom={createRoom} joinRoom={joinRoom}
+                startRace={startRace} leaveRoom={leaveRoom}
+                autoRoomCode={autoRoomCode}
+              />
+            )}
 
-        {/* Multiplayer */}
-        {page === 'multiplayer' && !isInRace && (
-          <MultiplayerLobby
-            theme={theme} themeStyles={t} myId={myId}
-            connected={connected} roomState={roomState} error={error}
-            createRoom={createRoom} joinRoom={joinRoom}
-            startRace={startRace} leaveRoom={leaveRoom}
-            autoRoomCode={autoRoomCode}
-          />
-        )}
-
-        {page === 'multiplayer' && isInRace && (
-          <MultiplayerRace
-            theme={theme} themeStyles={t} myId={myId} roomState={roomState}
-            raceText={raceText} raceStarted={raceStarted}
-            raceFinished={raceFinished} countdown={countdown}
-            sendProgress={sendProgress} sendFinished={sendFinished}
-            leaveRoom={leaveRoom} resetRace={resetRace}
-            timeLimit={timeLimit}
-          />
-        )}
+            {page === 'multiplayer' && isInRace && (
+              <MultiplayerRace
+                theme={theme} themeStyles={t} myId={myId} roomState={roomState}
+                raceText={raceText} raceStarted={raceStarted}
+                raceFinished={raceFinished} countdown={countdown}
+                sendProgress={sendProgress} sendFinished={sendFinished}
+                leaveRoom={leaveRoom} resetRace={resetRace}
+                timeLimit={timeLimit}
+              />
+            )}
+          </Suspense>
         </div>
 
         <div aria-hidden="true" />
@@ -458,11 +447,13 @@ export default function App() {
 
       {/* Feedback popup */}
       {feedbackOpen && (
-        <FeedbackModal
-          themeStyles={t}
-          pageInfo={feedbackPageInfo}
-          onClose={() => setFeedbackOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <FeedbackModal
+            themeStyles={t}
+            pageInfo={feedbackPageInfo}
+            onClose={() => setFeedbackOpen(false)}
+          />
+        </Suspense>
       )}
     </div>
   );
