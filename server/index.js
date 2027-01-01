@@ -6,6 +6,7 @@ import { createServer } from 'http';
 import { WebSocketServer, WebSocket } from 'ws';
 import rateLimit from 'express-rate-limit';
 import pg from 'pg';
+import compression from 'compression';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3001;
@@ -398,7 +399,7 @@ app.get('/api/leaderboard', async (_req, res) => {
       `SELECT ${WEEK_START_SQL}::text AS week_start,
               EXTRACT(EPOCH FROM (
                 (date_trunc('week', NOW() AT TIME ZONE 'Asia/Kolkata') + interval '7 days')
-                - (NOW() AT TIME ZONE 'Asia/Kolkata')
+- (NOW() AT TIME ZONE 'Asia/Kolkata')
               ))::int AS seconds_left`
     );
 
@@ -529,7 +530,16 @@ app.post('/api/leaderboard', leaderboardLimiter, async (req, res) => {
 });
 
 const clientDist = path.join(__dirname, '..', 'client', 'dist');
-app.use(express.static(clientDist));
+app.use(compression());
+app.use(express.static(clientDist, {
+  setHeaders: (res, filePath) => {
+    if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    } else if (filePath.includes(`${path.sep}fonts${path.sep}`)) {
+      res.setHeader('Cache-Control', 'public, max-age=2592000');
+    }
+  },
+}));
 app.get('/{*splat}', (_req, res) => {
   res.sendFile(path.join(clientDist, 'index.html'));
 });

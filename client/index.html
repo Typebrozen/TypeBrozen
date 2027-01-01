@@ -24,7 +24,7 @@
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 
     <!-- KrutiDev Local Font -->
     <style>
@@ -107,8 +107,9 @@
 
   </head>
   <body>
-    <div id="root"></div>
-
+    <div id="root">
+      <div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#09090b;color:#eab308;font:600 22px sans-serif">TypeHanuman…</div>
+    </div>
 
     <script type="module" src="/src/main.jsx"></script>
 
